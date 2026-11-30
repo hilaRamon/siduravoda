@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { format } from "date-fns";
-import { ChevronsUpDown, Loader2, Plus, UserPlus } from "lucide-react";
+import { ChevronsUpDown, FileSpreadsheet, Loader2, Plus, UserPlus } from "lucide-react";
 import { confirmAlert } from "@/components/AppAlert";
 import DailyDateNav from "@/components/DailyDateNav";
 import {
@@ -34,6 +34,7 @@ import {
 } from "@/queries/transportationSummaryQueries";
 import { defaultExitTime, defaultReturnTime } from "@/lib/scheduleTimes";
 import { DEFAULT_INVITED_FROM, normalizeInvitedFrom } from "@/lib/invitedFrom";
+import { downloadDayTransportationWorkbook } from "@/lib/transportationSummaryExport";
 
 const cellClass =
   "w-full h-8 appearance-none rounded-md border border-transparent bg-transparent px-2 text-sm transition-colors hover:bg-muted/40 focus:border-border focus:bg-muted focus:outline-none hover:focus:border-border hover:focus:bg-muted data-[state=open]:border-border data-[state=open]:bg-muted hover:data-[state=open]:border-border hover:data-[state=open]:bg-muted";
@@ -399,6 +400,7 @@ export default function TransportationSummary() {
   const [savingCell, setSavingCell] = useState("");
   const [resetKey, setResetKey] = useState(0);
   const [resetRowId, setResetRowId] = useState("");
+  const [exporting, setExporting] = useState(false);
 
   const { data: rows = [], isLoading } = useTransportationSummaries(date);
   const { data: vehicles = [] } = useVehicles();
@@ -412,6 +414,16 @@ export default function TransportationSummary() {
   );
   const usualRows = rows.filter((row) => !normalizeInvitedFrom(row.invited_from));
   const otherRows = rows.filter((row) => normalizeInvitedFrom(row.invited_from));
+  const hasRows = usualRows.length > 0 || otherRows.length > 0;
+
+  const handleExportXlsx = () => {
+    setExporting(true);
+    try {
+      downloadDayTransportationWorkbook(rows, date);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const saveCell = async (row, field, patch) => {
     const key = `${row.id}:${field}`;
@@ -481,10 +493,28 @@ export default function TransportationSummary() {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <DailyDateNav date={date} onDateChange={setDate} />
-        <Button onClick={openAdd}>
-          <Plus size={16} className="ml-2" />
-          הוסף הסעה
-        </Button>
+        <div className="flex items-center gap-2">
+          {hasRows ? (
+            <Button
+              onClick={handleExportXlsx}
+              disabled={exporting}
+              size="sm"
+              style={{ backgroundColor: "#166534", color: "white" }}
+              className="hover:opacity-90"
+            >
+              {exporting ? (
+                <Loader2 size={14} className="animate-spin ml-1" />
+              ) : (
+                <FileSpreadsheet size={14} className="ml-1" />
+              )}
+              הורד Excel
+            </Button>
+          ) : null}
+          <Button onClick={openAdd}>
+            <Plus size={16} className="ml-2" />
+            הוסף הסעה
+          </Button>
+        </div>
       </div>
 
       {!addOpen && error ? <p className="text-sm text-destructive">{error}</p> : null}

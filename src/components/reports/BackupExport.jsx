@@ -10,25 +10,11 @@ import { format } from 'date-fns';
 import JSZip from 'jszip';
 import { mapAssignmentExportRow, normalizeAppSettings } from '@/lib/pricing';
 import { markWorkbookRtl } from '@/lib/excel';
+import { mapSummaryExportRow } from '@/lib/transportationSummaryExport';
 import { farmApi } from '@/api/farmApi';
 import { workplaceApi } from '@/api/workplaceApi';
 import { workplaceLogisticsApi } from '@/api/workplaceLogisticsApi';
 import { transportationSummaryApi } from '@/api/transportationSummaryApi';
-
-function mapSummaryExportRow(row) {
-  return {
-    תאריך: row.date || '',
-    'סוג רכב': row.vehicle_name || '',
-    התייצבות: row.assembly || '',
-    יעד: row.destination || '',
-    'שעת יציאה': row.departure_time || '',
-    'שעת חזרה': row.return_time || '',
-    תחום: row.domain || '',
-    הערות: row.notes || '',
-    'הוזמן מ': row.invited_from || '',
-    מקור: row.source === 'manual' ? 'ידני' : 'לוגיסטיקה',
-  };
-}
 
 function mapLogisticsExportRow(row) {
   return {
