@@ -23,6 +23,8 @@ function mapSummaryExportRow(row) {
     יעד: row.destination || '',
     'שעת יציאה': row.departure_time || '',
     'שעת חזרה': row.return_time || '',
+    תחום: row.domain || '',
+    הערות: row.notes || '',
     מקור: row.source === 'manual' ? 'ידני' : 'לוגיסטיקה',
   };
 }
@@ -246,7 +248,7 @@ const EXPORTS = [
   {
     key: 'transportation',
     label: 'סיכום הסעות',
-    desc: 'תאריך, רכב, התייצבות, יעד, שעת יציאה, שעת חזרה',
+    desc: 'תאריך, רכב, התייצבות, יעד, שעת יציאה, שעת חזרה, תחום, הערות',
     fn: exportTransportationSummaries,
   },
 ];

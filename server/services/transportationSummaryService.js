@@ -6,6 +6,8 @@ import {
   isClockTime,
   isSummaryRowVisible,
   isTransportationVehicle,
+  normalizeDomain,
+  normalizeNotes,
   normalizeRideTime,
   planLogisticsInsert,
   planManualInsert,
@@ -22,6 +24,7 @@ const MESSAGES = {
   "hour-taken": "לרכב זה כבר יש הסעה בשעה הזו",
   "not-found": "ההסעה לא נמצאה",
   "vehicle-not-found": "הרכב לא נמצא",
+  "domain-invalid": "תחום לא חוקי",
 };
 
 export class TransportationSummaryError extends Error {
@@ -48,6 +51,14 @@ function assertRideTime(value) {
 
 function storedTime(value) {
   return value == null || value === "" ? null : value;
+}
+
+function assertDomain(value) {
+  const domain = normalizeDomain(value);
+  if (domain == null) {
+    throw new TransportationSummaryError(MESSAGES["domain-invalid"]);
+  }
+  return domain;
 }
 
 function compareDepartureTime(left, right) {
@@ -208,6 +219,8 @@ export async function createManualTransportationSummary(body = {}) {
     assembly: body.assembly,
     destination: body.destination,
     returnTime,
+    domain: assertDomain(body.domain),
+    notes: normalizeNotes(body.notes),
   });
   if (plan.action === "reject") {
     throw new TransportationSummaryError(MESSAGES[plan.reason] || plan.reason);
@@ -238,6 +251,12 @@ export async function updateTransportationSummary(id, body = {}) {
   }
   if (body.destination !== undefined) {
     patch.destination = body.destination == null ? "" : String(body.destination);
+  }
+  if (body.domain !== undefined) {
+    patch.domain = assertDomain(body.domain);
+  }
+  if (body.notes !== undefined) {
+    patch.notes = normalizeNotes(body.notes);
   }
   const touchesDeparture = body.departure_time !== undefined;
   const touchesReturn = body.return_time !== undefined;

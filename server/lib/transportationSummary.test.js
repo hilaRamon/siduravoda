@@ -4,9 +4,28 @@ import {
   departureChangeAllowed,
   isSummaryRowVisible,
   isTransportationVehicle,
+  normalizeDomain,
+  normalizeNotes,
   planLogisticsInsert,
   planManualInsert,
 } from "./transportationSummary.js";
+
+describe("domain and notes", () => {
+  it("keeps an empty value and the four domains", () => {
+    assert.equal(normalizeDomain(null), "");
+    assert.equal(normalizeDomain("  "), "");
+    assert.equal(normalizeDomain("עבודה"), "עבודה");
+    assert.equal(normalizeDomain(' סופ"ש '), 'סופ"ש');
+    assert.equal(normalizeDomain("חברתי"), "חברתי");
+    assert.equal(normalizeDomain("מחזורי"), "מחזורי");
+    assert.equal(normalizeDomain("אחר"), null);
+  });
+
+  it("trims notes and turns a missing value into an empty string", () => {
+    assert.equal(normalizeNotes(null), "");
+    assert.equal(normalizeNotes("  להביא מים  "), "להביא מים");
+  });
+});
 
 describe("isTransportationVehicle", () => {
   it("is true only when the flag is saved as true", () => {
@@ -34,6 +53,8 @@ describe("planLogisticsInsert", () => {
     assert.equal(plan.values.departure_time, "07:10");
     assert.equal(plan.values.assembly, "טצ");
     assert.equal(plan.values.return_time, "11:45");
+    assert.equal(plan.values.domain, undefined);
+    assert.equal(plan.values.notes, undefined);
   });
 
   it("uses 06:35 when logistics has no exit time", () => {
@@ -230,6 +251,8 @@ describe("planManualInsert", () => {
     assert.equal(plan.values.departure_time, "08:00");
     assert.equal(plan.values.assembly, "טצ");
     assert.equal(plan.values.return_time, "11:45");
+    assert.equal(plan.values.domain, "");
+    assert.equal(plan.values.notes, "");
   });
 
   it("uses 12:00 when the day is not Thursday and no return time is sent", () => {
@@ -252,6 +275,8 @@ describe("planManualInsert", () => {
       assembly: "צומת",
       destination: "לול הנגב",
       returnTime: "13:30",
+      domain: 'סופ"ש',
+      notes: "להביא מים",
       existingRows: [],
     });
     assert.equal(plan.action, "insert");
@@ -259,6 +284,8 @@ describe("planManualInsert", () => {
     assert.equal(plan.values.destination, "לול הנגב");
     assert.equal(plan.values.departure_time, "09:15");
     assert.equal(plan.values.return_time, "13:30");
+    assert.equal(plan.values.domain, 'סופ"ש');
+    assert.equal(plan.values.notes, "להביא מים");
   });
 
   it("rejects a second row at the same hour", () => {

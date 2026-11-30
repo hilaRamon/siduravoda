@@ -27,6 +27,8 @@ function toJson(doc) {
     destination: raw.destination ?? "",
     departure_time: raw.departure_time == null || raw.departure_time === "" ? null : raw.departure_time,
     return_time: raw.return_time == null || raw.return_time === "" ? null : raw.return_time,
+    domain: raw.domain ?? "",
+    notes: raw.notes ?? "",
     created_date: raw.created_date,
     updated_date: raw.updated_date,
   };

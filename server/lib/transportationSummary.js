@@ -1,7 +1,20 @@
 import { defaultExitTime, defaultReturnTime } from "./scheduleTimes.js";
 
 export const DEFAULT_ASSEMBLY = "טצ";
+export const DOMAIN_VALUES = ["עבודה", 'סופ"ש', "חברתי", "מחזורי"];
 const TIME_RE = /^\d{2}:\d{2}$/;
+
+export function normalizeDomain(value) {
+  if (value == null) return "";
+  const domain = String(value).trim();
+  if (domain === "" || DOMAIN_VALUES.includes(domain)) return domain;
+  return null;
+}
+
+export function normalizeNotes(value) {
+  if (value == null) return "";
+  return String(value).trim();
+}
 
 export function normalizeRideTime(value) {
   if (value == null) return null;
@@ -99,6 +112,8 @@ export function planManualInsert({
   assembly,
   destination,
   returnTime,
+  domain = "",
+  notes = "",
 }) {
   if (!isTransportation) {
     return { action: "reject", reason: "not-transportation" };
@@ -129,6 +144,8 @@ export function planManualInsert({
       destination: destination == null ? "" : String(destination),
       departure_time: time,
       return_time: returnValue,
+      domain: domain == null ? "" : String(domain),
+      notes: notes == null ? "" : String(notes),
     },
   };
 }

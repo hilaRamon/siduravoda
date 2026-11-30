@@ -26,6 +26,26 @@ const cellClass =
 const formTimeClass =
   "w-full h-9 border border-border rounded-lg px-3 py-2 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30";
 
+const DOMAIN_OPTIONS = ["עבודה", 'סופ"ש', "חברתי", "מחזורי"];
+
+function DomainField({ value, onChange, className, disabled = false }) {
+  return (
+    <select
+      value={value || ""}
+      disabled={disabled}
+      onChange={(event) => onChange(event.target.value)}
+      className={className}
+    >
+      <option value="" />
+      {DOMAIN_OPTIONS.map((option) => (
+        <option key={option} value={option}>
+          {option}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 function rideTimeChoices(current) {
   const choices = [];
   for (let minutes = 0; minutes < 24 * 60; minutes += 5) {
@@ -97,6 +117,8 @@ function emptyAddForm(date) {
     destination: "",
     departureTime: defaultExitTime(date),
     returnTime: defaultReturnTime(date),
+    domain: "",
+    notes: "",
   };
 }
 
@@ -173,6 +195,8 @@ export default function TransportationSummary() {
         destination: addForm.destination,
         departure_time: addForm.departureTime || null,
         return_time: addForm.returnTime || null,
+        domain: addForm.domain,
+        notes: addForm.notes,
       });
       setAddOpen(false);
       setAddForm(emptyAddForm(date));
@@ -200,7 +224,7 @@ export default function TransportationSummary() {
           if (!open) setError("");
         }}
       >
-        <DialogContent className="max-w-sm" dir="rtl">
+        <DialogContent className="max-w-sm max-h-[90vh] overflow-y-auto" dir="rtl">
           <DialogHeader>
             <DialogTitle>הוספת הסעה</DialogTitle>
           </DialogHeader>
@@ -270,6 +294,23 @@ export default function TransportationSummary() {
                 triggerClassName={formTimeClass}
               />
             </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">תחום</label>
+              <DomainField
+                value={addForm.domain}
+                onChange={(domain) => setAddForm((form) => ({ ...form, domain }))}
+                className={formTimeClass}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">הערות</label>
+              <Input
+                value={addForm.notes}
+                onChange={(event) =>
+                  setAddForm((form) => ({ ...form, notes: event.target.value }))
+                }
+              />
+            </div>
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
             <div className="flex gap-2 justify-end pt-1">
               <Button variant="outline" onClick={() => setAddOpen(false)}>
@@ -293,18 +334,20 @@ export default function TransportationSummary() {
               <th className="px-3 py-3 text-right font-semibold text-muted-foreground text-xs">יעד</th>
               <th className="px-3 py-3 text-right font-semibold text-muted-foreground text-xs">שעת יציאה</th>
               <th className="px-3 py-3 text-right font-semibold text-muted-foreground text-xs">שעת חזרה</th>
+              <th className="px-3 py-3 text-right font-semibold text-muted-foreground text-xs">תחום</th>
+              <th className="px-3 py-3 text-right font-semibold text-muted-foreground text-xs">הערות</th>
             </tr>
           </thead>
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={5} className="text-center py-10 text-muted-foreground">
+                <td colSpan={7} className="text-center py-10 text-muted-foreground">
                   טוען...
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={5} className="text-center py-10 text-muted-foreground">
+                <td colSpan={7} className="text-center py-10 text-muted-foreground">
                   אין הסעות ליום זה
                 </td>
               </tr>
@@ -370,6 +413,34 @@ export default function TransportationSummary() {
                           }
                         }}
                         triggerClassName={cellClass}
+                      />
+                    </EditableCell>
+                  </td>
+                  <td className="px-3 py-2">
+                    <EditableCell saving={cellSaving(row, "domain")}>
+                      <DomainField
+                        value={row.domain}
+                        disabled={cellSaving(row, "domain")}
+                        onChange={(next) => {
+                          if (next !== (row.domain || "")) {
+                            saveCell(row, "domain", { domain: next });
+                          }
+                        }}
+                        className={cellClass}
+                      />
+                    </EditableCell>
+                  </td>
+                  <td className="px-3 py-2">
+                    <EditableCell saving={cellSaving(row, "notes")}>
+                      <input
+                        defaultValue={row.notes || ""}
+                        disabled={cellSaving(row, "notes")}
+                        onBlur={(event) => {
+                          if (event.target.value !== (row.notes || "")) {
+                            saveCell(row, "notes", { notes: event.target.value });
+                          }
+                        }}
+                        className={cellClass}
                       />
                     </EditableCell>
                   </td>
