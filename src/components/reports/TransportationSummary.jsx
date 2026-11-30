@@ -4,7 +4,7 @@ import { format } from "date-fns";
 import { domToBlob } from "modern-screenshot";
 import { Camera, Check, ChevronsUpDown, FileSpreadsheet, Loader2, Plus, UserPlus } from "lucide-react";
 import { confirmAlert } from "@/components/AppAlert";
-import { DailyDateNav, MonthPicker, PeriodPicker, monthDateRange } from "@/components/datePickers";
+import { DailyDateNav, MONTHS, MonthPicker, PeriodPicker, monthDateRange } from "@/components/datePickers";
 import {
   needsTransportationAmountConfirm,
   transportationAmountMessage,
@@ -153,6 +153,22 @@ function formatSummaryDate(value) {
   const [year, month, day] = String(value).split("-");
   if (!year || !month || !day) return value;
   return `${day}/${month}/${year}`;
+}
+
+function summaryCopyTitle(mode, date, month, year, periodStart, periodEnd) {
+  if (mode === "day") {
+    return new Date(`${date}T12:00:00`).toLocaleDateString("he-IL", {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
+  }
+  if (mode === "month") {
+    const label = MONTHS.find((item) => item.value === month)?.label || "";
+    return `${label} ${year}`.trim();
+  }
+  return `${formatSummaryDate(periodStart)} – ${formatSummaryDate(periodEnd)}`;
 }
 
 function defaultFormDate(mode, date, rangeStart, rangeEnd) {
@@ -306,7 +322,7 @@ function tableImageBlob(element) {
 
 const COPY_SUCCESS = "הטבלה הועתקה בהצלחה";
 
-function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIcon, showDate, showCopyButton = false, saveCell, cellSaving, resetKey, resetRowId }) {
+function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIcon, showDate, showCopyButton = false, copyTitle = "", saveCell, cellSaving, resetKey, resetRowId }) {
   const captureRef = useRef(null);
   const resetTimer = useRef(0);
   const [copyState, setCopyState] = useState("idle");
@@ -386,7 +402,9 @@ function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIc
           </Tooltip>
         </div>
       ) : null}
-      <div ref={captureRef} dir="rtl" className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
+      <div ref={captureRef} dir="rtl" className={copyTitle ? "space-y-2" : undefined}>
+      {copyTitle ? <h2 className="text-sm font-semibold">{copyTitle}</h2> : null}
+      <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
       <table className="w-full text-sm">
         <thead className="bg-secondary/60 border-b border-border">
           <tr>
@@ -426,6 +444,7 @@ function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIc
           )}
         </tbody>
       </table>
+      </div>
       </div>
       {copyError ? <p className="text-sm text-destructive">{copyError}</p> : null}
     </div>
@@ -884,6 +903,7 @@ export default function TransportationSummary() {
             showDate={mode !== "day"}
             showOtherIcon
             showCopyButton
+            copyTitle={summaryCopyTitle(mode, date, month, year, periodStart, periodEnd)}
             saveCell={saveCell}
             cellSaving={cellSaving}
             resetKey={resetKey}
