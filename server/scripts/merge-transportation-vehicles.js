@@ -1,7 +1,8 @@
 /**
  * Keep one minibus and one medibus. Point logistics slots and summary rows
  * from the other matching vehicles at the one that stays, delete the extras,
- * then fill a summary row for every logistics picker.
+ * then fill a summary row for every logistics picker and set every
+ * summary domain to עבודה.
  * Does not run on server startup.
  *
  *   npm run merge:transportation-vehicles
@@ -12,6 +13,7 @@ import { migrateTransportationSummaryIndex } from "../lib/migrateTransportationS
 import TransportationSummary from "../models/TransportationSummary.js";
 import Vehicle from "../models/Vehicle.js";
 import WorkplaceLogistics from "../models/WorkplaceLogistics.js";
+import { DEFAULT_DOMAIN } from "../lib/transportationSummary.js";
 import { backfillTransportationSummaries } from "../services/transportationSummaryService.js";
 
 dotenv.config();
@@ -101,6 +103,12 @@ async function main() {
   console.log(
     `Summary fill. Logistics cards: ${totals.logistics}. Inserted: ${totals.inserted}. Updated: ${totals.updated}. Skipped: ${totals.skipped}.`,
   );
+
+  const domainResult = await TransportationSummary.updateMany(
+    { domain: { $ne: DEFAULT_DOMAIN } },
+    { $set: { domain: DEFAULT_DOMAIN } },
+  );
+  console.log(`Summary domain set to ${DEFAULT_DOMAIN}: ${domainResult.modifiedCount || 0}.`);
   await mongoose.disconnect();
 }
 
