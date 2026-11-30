@@ -186,3 +186,37 @@ export function isSummaryRowVisible({
   if (logisticsId) return Boolean(slotVehicleId) && slotVehicleId === vehicleId;
   return Boolean(assigned);
 }
+
+const VEHICLE_SLOTS = ["vehicle_id", "vehicle_id_2", "vehicle_id_3"];
+
+function assignedVehicleIds(logisticsRows) {
+  const ids = new Set();
+  for (const row of logisticsRows) {
+    for (const key of VEHICLE_SLOTS) {
+      if (row[key]) ids.add(row[key]);
+    }
+  }
+  return ids;
+}
+
+export function selectVisibleSummaries(rows, logisticsRows) {
+  const logisticsByDate = new Map();
+  for (const row of logisticsRows) {
+    const dayRows = logisticsByDate.get(row.date);
+    if (dayRows) dayRows.push(row);
+    else logisticsByDate.set(row.date, [row]);
+  }
+  return rows.filter((row) => {
+    const dayRows = logisticsByDate.get(row.date) || [];
+    const assigned = assignedVehicleIds(dayRows);
+    const logisticsById = Object.fromEntries(dayRows.map((item) => [item.id, item]));
+    return isSummaryRowVisible({
+      source: row.source,
+      isTransportation: row.is_transportation,
+      assigned: assigned.has(row.vehicle_id),
+      logisticsId: row.logistics_id,
+      vehicleId: row.vehicle_id,
+      slotVehicleId: row.logistics_id ? logisticsById[row.logistics_id]?.[row.slot] : null,
+    });
+  });
+}

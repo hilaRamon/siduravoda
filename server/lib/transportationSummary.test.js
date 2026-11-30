@@ -7,6 +7,7 @@ import {
 import {
   departureChangeAllowed,
   isSummaryRowVisible,
+  selectVisibleSummaries,
   isTransportationVehicle,
   normalizeDomain,
   normalizeInvitedFrom,
@@ -574,6 +575,37 @@ describe("summary row visibility", () => {
         slotVehicleId: "bus-2",
       }),
       false,
+    );
+  });
+
+  it("judges a logistics row only against the logistics of its own day", () => {
+    const rows = [
+      {
+        id: "other-day",
+        date: "2026-11-26",
+        source: "logistics",
+        is_transportation: true,
+        vehicle_id: "bus-1",
+        logistics_id: null,
+      },
+      {
+        id: "same-day",
+        date: "2026-11-27",
+        source: "logistics",
+        is_transportation: true,
+        vehicle_id: "bus-1",
+        logistics_id: "log-2",
+        slot: "vehicle_id",
+      },
+    ];
+    const logistics = [
+      { id: "log-1", date: "2026-11-26", vehicle_id: "bus-2" },
+      { id: "log-2", date: "2026-11-27", vehicle_id: "bus-1" },
+    ];
+    const visible = selectVisibleSummaries(rows, logistics);
+    assert.deepEqual(
+      visible.map((row) => row.id),
+      ["same-day"],
     );
   });
 });

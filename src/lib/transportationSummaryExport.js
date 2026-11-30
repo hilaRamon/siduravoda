@@ -20,8 +20,16 @@ export function mapSummaryExportRow(row) {
   };
 }
 
+function formatExportDate(value) {
+  if (!value) return "";
+  const [year, month, day] = String(value).split("-");
+  if (!year || !month || !day) return value;
+  return `${day}/${month}/${year}`;
+}
+
 function pickColumns(row, columns) {
   const mapped = mapSummaryExportRow(row);
+  if (columns.includes("תאריך")) mapped["תאריך"] = formatExportDate(mapped["תאריך"]);
   return Object.fromEntries(columns.map((column) => [column, mapped[column] ?? ""]));
 }
 
@@ -30,13 +38,19 @@ function sheetFromRows(rows, columns) {
   return XLSX.utils.json_to_sheet(data, { header: columns });
 }
 
-export function downloadDayTransportationWorkbook(rows, date) {
+export function downloadTransportationSummaryWorkbook(rows, filename, { includeDate = false } = {}) {
+  const mainColumns = includeDate ? ["תאריך", ...MAIN_COLUMNS] : MAIN_COLUMNS;
+  const otherColumns = includeDate ? ["תאריך", ...OTHER_COLUMNS] : OTHER_COLUMNS;
   const list = rows || [];
   const usual = list.filter((row) => !normalizeInvitedFrom(row.invited_from));
   const other = list.filter((row) => normalizeInvitedFrom(row.invited_from));
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, sheetFromRows(usual, MAIN_COLUMNS), "סיכום הסעות");
-  XLSX.utils.book_append_sheet(wb, sheetFromRows(other, OTHER_COLUMNS), "הסעות מקבלנים אחרים");
+  XLSX.utils.book_append_sheet(wb, sheetFromRows(usual, mainColumns), "סיכום הסעות");
+  XLSX.utils.book_append_sheet(wb, sheetFromRows(other, otherColumns), "הסעות מקבלנים אחרים");
   markWorkbookRtl(wb);
-  XLSX.writeFile(wb, `סיכום_הסעות_${date}.xlsx`);
+  XLSX.writeFile(wb, filename);
+}
+
+export function downloadDayTransportationWorkbook(rows, date) {
+  downloadTransportationSummaryWorkbook(rows, `סיכום_הסעות_${date}.xlsx`);
 }

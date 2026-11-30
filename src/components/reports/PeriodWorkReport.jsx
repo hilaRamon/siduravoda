@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import * as XLSX from 'xlsx';
+import { PeriodPicker } from '@/components/datePickers';
 import { useWorkByWorkplaceReport } from '@/queries/reports/useWorkByWorkplaceReport';
 import { markWorkbookRtl } from '@/lib/excel';
 
@@ -113,16 +114,12 @@ export default function PeriodWorkReport() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-3 items-end">
-        <div>
-          <label className="text-xs text-muted-foreground block mb-1">תאריך התחלה</label>
-          <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)}
-            className="border border-border rounded-lg px-3 py-2 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30 h-9" />
-        </div>
-        <div>
-          <label className="text-xs text-muted-foreground block mb-1">תאריך סוף</label>
-          <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)}
-            className="border border-border rounded-lg px-3 py-2 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30 h-9" />
-        </div>
+        <PeriodPicker
+          startDate={startDate}
+          endDate={endDate}
+          onStartDateChange={setStartDate}
+          onEndDateChange={setEndDate}
+        />
         <div>
           <label className="text-xs text-muted-foreground block mb-1">מקום עבודה (ניתן לבחור מרובים)</label>
           <Popover open={wpOpen} onOpenChange={setWpOpen}>

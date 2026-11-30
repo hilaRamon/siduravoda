@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import LogisticsSidebar from "@/components/assignments/LogisticsSidebar";
 import { useLogisticsByWorkplace } from "@/hooks/assignments/useLogisticsByWorkplace";
 import AssignmentsHeader from "@/components/assignments/AssignmentsHeader";
-import DailyDateNav from "@/components/DailyDateNav";
+import { DailyDateNav } from "@/components/datePickers";
 import AssignmentsBulkToolbar from "@/components/assignments/AssignmentsBulkToolbar";
 import AssignmentsTable from "@/components/assignments/AssignmentsTable";
 import {

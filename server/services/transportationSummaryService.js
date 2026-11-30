@@ -3,8 +3,8 @@ import * as vehicleRepository from "../repositories/vehicleRepository.js";
 import * as workplaceLogisticsRepository from "../repositories/workplaceLogisticsRepository.js";
 import {
   isClockTime,
-  isSummaryRowVisible,
   isTransportationVehicle,
+  selectVisibleSummaries,
   normalizeDomain,
   normalizeInvitedFrom,
   normalizeNotes,
@@ -73,54 +73,65 @@ function isDuplicateKey(error) {
   return error?.code === 11000;
 }
 
-function assignedVehicleIds(logisticsRows) {
-  const ids = new Set();
-  for (const row of logisticsRows) {
-    for (const key of VEHICLE_SLOTS) {
-      if (row[key]) ids.add(row[key]);
-    }
+function compareSummaryRows(left, right, byDate) {
+  if (byDate && left.date !== right.date) {
+    return (left.date || "").localeCompare(right.date || "");
   }
-  return ids;
+  const byTime = compareDepartureTime(left.departure_time, right.departure_time);
+  if (byTime !== 0) return byTime;
+  return (left.vehicle_name || "").localeCompare(right.vehicle_name || "", "he");
+}
+
+function assertRangeDate(value, label) {
+  if (!value || !DATE_RE.test(value)) {
+    throw new TransportationSummaryError(`${label} must be YYYY-MM-DD`);
+  }
+}
+
+async function listSummariesForFilter(filter, { limit, byDate }) {
+  const [rows, logistics] = await Promise.all([
+    transportationSummaryRepository.find(filter, {
+      sort: byDate ? { date: 1, departure_time: 1 } : { departure_time: 1 },
+      limit,
+    }),
+    workplaceLogisticsRepository.find(filter, {
+      sort: byDate ? { date: 1, created_date: -1 } : { created_date: -1 },
+      limit,
+    }),
+  ]);
+  return selectVisibleSummaries(rows, logistics).sort((left, right) =>
+    compareSummaryRows(left, right, byDate),
+  );
 }
 
 export async function listTransportationSummaries(query = {}) {
-  if (!query.date) {
-    return transportationSummaryRepository.find(
-      {},
-      { sort: { date: 1, departure_time: 1 }, limit: 20000 },
+  if (query.date) {
+    assertDate(query.date);
+    return listSummariesForFilter(
+      { date: query.date },
+      { limit: 1000, byDate: false },
     );
   }
-  assertDate(query.date);
-  const [rows, logistics] = await Promise.all([
-    transportationSummaryRepository.find(
-      { date: query.date },
-      { sort: { departure_time: 1 }, limit: 1000 },
-    ),
-    workplaceLogisticsRepository.find(
-      { date: query.date },
-      { sort: { created_date: -1 }, limit: 1000 },
-    ),
-  ]);
-  const assigned = assignedVehicleIds(logistics);
-  const logisticsById = Object.fromEntries(logistics.map((row) => [row.id, row]));
-  return rows
-    .filter((row) =>
-      isSummaryRowVisible({
-        source: row.source,
-        isTransportation: row.is_transportation,
-        assigned: assigned.has(row.vehicle_id),
-        logisticsId: row.logistics_id,
-        vehicleId: row.vehicle_id,
-        slotVehicleId: row.logistics_id
-          ? logisticsById[row.logistics_id]?.[row.slot]
-          : null,
-      }),
-    )
-    .sort((a, b) => {
-      const byTime = compareDepartureTime(a.departure_time, b.departure_time);
-      if (byTime !== 0) return byTime;
-      return (a.vehicle_name || "").localeCompare(b.vehicle_name || "", "he");
-    });
+  if (query.startDate || query.endDate) {
+    if (!query.startDate || !query.endDate) {
+      throw new TransportationSummaryError("startDate and endDate are required");
+    }
+    assertRangeDate(query.startDate, "startDate");
+    assertRangeDate(query.endDate, "endDate");
+    if (query.startDate > query.endDate) {
+      throw new TransportationSummaryError(
+        "startDate must be before or equal to endDate",
+      );
+    }
+    return listSummariesForFilter(
+      { date: { $gte: query.startDate, $lte: query.endDate } },
+      { limit: 20000, byDate: true },
+    );
+  }
+  return transportationSummaryRepository.find(
+    {},
+    { sort: { date: 1, departure_time: 1 }, limit: 20000 },
+  );
 }
 
 async function applyLogisticsPlan(plan, result) {

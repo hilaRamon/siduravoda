@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { format } from "date-fns";
 import { ChevronsUpDown, FileSpreadsheet, Loader2, Plus, UserPlus } from "lucide-react";
 import { confirmAlert } from "@/components/AppAlert";
-import DailyDateNav from "@/components/DailyDateNav";
+import { DailyDateNav, MonthPicker, PeriodPicker, monthDateRange } from "@/components/datePickers";
 import {
   needsTransportationAmountConfirm,
   transportationAmountMessage,
@@ -11,6 +11,13 @@ import {
 } from "@/lib/transportationUse";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -28,13 +35,15 @@ import {
 import { useVehicles } from "@/queries/vehicleQueries";
 import { useWorkplaceLogisticsByDate } from "@/queries/workplaceLogisticsQueries";
 import {
+  transportationSummaryKeys,
   useCreateTransportationSummary,
   useTransportationSummaries,
+  useTransportationSummariesInRange,
   useUpdateTransportationSummary,
 } from "@/queries/transportationSummaryQueries";
 import { defaultExitTime, defaultReturnTime } from "@/lib/scheduleTimes";
 import { DEFAULT_INVITED_FROM, normalizeInvitedFrom } from "@/lib/invitedFrom";
-import { downloadDayTransportationWorkbook } from "@/lib/transportationSummaryExport";
+import { downloadTransportationSummaryWorkbook } from "@/lib/transportationSummaryExport";
 
 const cellClass =
   "w-full h-8 appearance-none rounded-md border border-transparent bg-transparent px-2 text-sm transition-colors hover:bg-muted/40 focus:border-border focus:bg-muted focus:outline-none hover:focus:border-border hover:focus:bg-muted data-[state=open]:border-border data-[state=open]:bg-muted hover:data-[state=open]:border-border hover:data-[state=open]:bg-muted";
@@ -138,9 +147,26 @@ function EditableCell({ saving, children }) {
 const headerClass = "px-3 py-3 text-right font-semibold text-muted-foreground text-xs";
 const SUMMARY_HEADERS = ["סוג רכב", "התייצבות", "יעד", "שעת יציאה", "שעת חזרה", "תחום", "הערות"];
 
-function SummaryRideRow({ row, saveCell, cellSaving, showInvitedFrom, showOtherIcon }) {
+function formatSummaryDate(value) {
+  if (!value) return "";
+  const [year, month, day] = String(value).split("-");
+  if (!year || !month || !day) return value;
+  return `${day}/${month}/${year}`;
+}
+
+function defaultFormDate(mode, date, rangeStart, rangeEnd) {
+  const today = format(new Date(), "yyyy-MM-dd");
+  if (mode === "day") return date;
+  if (rangeStart && rangeEnd && today >= rangeStart && today <= rangeEnd) return today;
+  return rangeStart || today;
+}
+
+function SummaryRideRow({ row, saveCell, cellSaving, showInvitedFrom, showOtherIcon, showDate }) {
   return (
     <tr className="border-t border-border">
+      {showDate ? (
+        <td className="px-3 py-2 whitespace-nowrap">{formatSummaryDate(row.date)}</td>
+      ) : null}
       <td className="px-3 py-2 font-medium">{row.vehicle_name}</td>
       <td className="px-3 py-2">
         <EditableCell saving={cellSaving(row, "assembly")}>
@@ -259,13 +285,15 @@ function SummaryRideRow({ row, saveCell, cellSaving, showInvitedFrom, showOtherI
   );
 }
 
-function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIcon, saveCell, cellSaving, resetKey, resetRowId }) {
-  const columnCount = SUMMARY_HEADERS.length + (showInvitedFrom || showOtherIcon ? 1 : 0);
+function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIcon, showDate, saveCell, cellSaving, resetKey, resetRowId }) {
+  const columnCount =
+    SUMMARY_HEADERS.length + (showDate ? 1 : 0) + (showInvitedFrom || showOtherIcon ? 1 : 0);
   return (
     <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
       <table className="w-full text-sm">
         <thead className="bg-secondary/60 border-b border-border">
           <tr>
+            {showDate ? <th className={headerClass}>תאריך</th> : null}
             {SUMMARY_HEADERS.map((label) => (
               <th key={label} className={headerClass}>{label}</th>
             ))}
@@ -295,6 +323,7 @@ function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIc
                 cellSaving={cellSaving}
                 showInvitedFrom={showInvitedFrom}
                 showOtherIcon={showOtherIcon}
+                showDate={showDate}
               />
             ))
           )}
@@ -306,6 +335,7 @@ function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIc
 
 function emptyAddForm(date) {
   return {
+    date,
     vehicleId: "",
     assembly: "טצ",
     destination: "",
@@ -391,20 +421,48 @@ function OtherInviterControl({ row, saving, onSave }) {
 
 export default function TransportationSummary() {
   const [searchParams] = useSearchParams();
-  const [date, setDate] = useState(() => initialSummaryDate(searchParams));
+  const openedOn = initialSummaryDate(searchParams);
+  const [mode, setMode] = useState("day");
+  const [date, setDate] = useState(openedOn);
+  const [month, setMonth] = useState(format(new Date(), "MM"));
+  const [year, setYear] = useState(format(new Date(), "yyyy"));
+  const [periodStart, setPeriodStart] = useState("");
+  const [periodEnd, setPeriodEnd] = useState("");
   const [addOpen, setAddOpen] = useState(false);
-  const [addForm, setAddForm] = useState(() =>
-    emptyAddForm(initialSummaryDate(searchParams)),
-  );
+  const [addForm, setAddForm] = useState(() => emptyAddForm(openedOn));
   const [error, setError] = useState("");
   const [savingCell, setSavingCell] = useState("");
   const [resetKey, setResetKey] = useState(0);
   const [resetRowId, setResetRowId] = useState("");
   const [exporting, setExporting] = useState(false);
 
-  const { data: rows = [], isLoading } = useTransportationSummaries(date);
+  const monthRange = monthDateRange(year, month);
+  const rangeStart = mode === "month" ? monthRange.startDate : periodStart;
+  const rangeEnd = mode === "month" ? monthRange.endDate : periodEnd;
+  const periodReady = Boolean(periodStart && periodEnd && periodStart <= periodEnd);
+  const periodIncomplete = mode === "period" && (!periodStart || !periodEnd);
+  const periodInvalid = mode === "period" && Boolean(periodStart && periodEnd && periodStart > periodEnd);
+  const showRange = mode === "month" || periodReady;
+
+  const dayQuery = useTransportationSummaries(mode === "day" ? date : "");
+  const rangeQuery = useTransportationSummariesInRange(
+    showRange ? rangeStart : "",
+    showRange ? rangeEnd : "",
+  );
+  const rows = mode === "day" ? dayQuery.data ?? [] : rangeQuery.data ?? [];
+  const isLoading = mode === "day" ? dayQuery.isLoading : showRange ? rangeQuery.isLoading : false;
+  const listQueryKey =
+    mode === "day"
+      ? transportationSummaryKeys.byDate(date)
+      : transportationSummaryKeys.byRange(rangeStart, rangeEnd);
+  const formDate = addOpen ? addForm.date : "";
+  const formSummaryQuery = useTransportationSummaries(formDate);
+  const formLogisticsQuery = useWorkplaceLogisticsByDate(formDate);
+  const formSummaries = formSummaryQuery.data ?? [];
+  const formLogistics = formLogisticsQuery.data ?? [];
+  const formDateLoading =
+    addOpen && (formSummaryQuery.isLoading || formLogisticsQuery.isLoading);
   const { data: vehicles = [] } = useVehicles();
-  const { data: logistics = [] } = useWorkplaceLogisticsByDate(date);
   const createSummary = useCreateTransportationSummary();
   const updateSummary = useUpdateTransportationSummary();
 
@@ -419,7 +477,10 @@ export default function TransportationSummary() {
   const handleExportXlsx = () => {
     setExporting(true);
     try {
-      downloadDayTransportationWorkbook(rows, date);
+      const fileKey = mode === "day" ? date : `${rangeStart}_${rangeEnd}`;
+      downloadTransportationSummaryWorkbook(rows, `סיכום_הסעות_${fileKey}.xlsx`, {
+        includeDate: mode !== "day",
+      });
     } finally {
       setExporting(false);
     }
@@ -430,7 +491,12 @@ export default function TransportationSummary() {
     setSavingCell(key);
     setError("");
     try {
-      await updateSummary.mutateAsync({ id: row.id, data: patch, date });
+      await updateSummary.mutateAsync({
+        id: row.id,
+        data: patch,
+        date: row.date,
+        queryKey: listQueryKey,
+      });
     } catch (err) {
       setError(err.message || "השמירה נכשלה");
       setResetRowId(row.id);
@@ -443,13 +509,32 @@ export default function TransportationSummary() {
   const cellSaving = (row, field) => savingCell === `${row.id}:${field}`;
 
   const openAdd = () => {
-    setAddForm(emptyAddForm(date));
+    setAddForm(emptyAddForm(defaultFormDate(mode, date, rangeStart, rangeEnd)));
     setError("");
     setAddOpen(true);
   };
 
+  const changeFormDate = (nextDate) => {
+    setAddForm((form) => {
+      const previousExit = defaultExitTime(form.date);
+      const previousReturn = defaultReturnTime(form.date);
+      return {
+        ...form,
+        date: nextDate,
+        departureTime:
+          form.departureTime === previousExit ? defaultExitTime(nextDate) : form.departureTime,
+        returnTime:
+          form.returnTime === previousReturn ? defaultReturnTime(nextDate) : form.returnTime,
+      };
+    });
+  };
+
   const handleAdd = async () => {
     setError("");
+    if (!addForm.date) {
+      setError("יש לבחור תאריך");
+      return;
+    }
     if (!addForm.vehicleId) {
       setError("יש לבחור רכב");
       return;
@@ -458,11 +543,12 @@ export default function TransportationSummary() {
       setError("יש לבחור שעת יציאה או שעת חזרה");
       return;
     }
+    if (formDateLoading) return;
     const vehicle = transportationVehicles.find((item) => item.id === addForm.vehicleId);
     const countBefore = transportationUseCount({
       vehicleId: addForm.vehicleId,
-      logisticsRows: logistics,
-      summaryRows: rows,
+      logisticsRows: formLogistics,
+      summaryRows: formSummaries,
     });
     if (vehicle && needsTransportationAmountConfirm(vehicle, countBefore)) {
       const confirmed = await confirmAlert(
@@ -470,9 +556,10 @@ export default function TransportationSummary() {
       );
       if (!confirmed) return;
     }
+    const savedDate = addForm.date;
     try {
       await createSummary.mutateAsync({
-        date,
+        date: savedDate,
         vehicle_id: addForm.vehicleId,
         assembly: addForm.assembly,
         destination: addForm.destination,
@@ -482,8 +569,9 @@ export default function TransportationSummary() {
         notes: addForm.notes,
         invited_from: addForm.invitedFrom,
       });
+      if (mode === "day") setDate(savedDate);
       setAddOpen(false);
-      setAddForm(emptyAddForm(date));
+      setAddForm(emptyAddForm(savedDate));
     } catch (err) {
       setError(err.message || "ההוספה נכשלה");
     }
@@ -491,8 +579,43 @@ export default function TransportationSummary() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <DailyDateNav date={date} onDateChange={setDate} />
+      <div className="flex items-end justify-between gap-3 flex-wrap">
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <label className="text-xs text-muted-foreground block mb-1">תצוגה</label>
+            <Select value={mode} onValueChange={setMode}>
+              <SelectTrigger className="w-28 h-9 text-sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="day">יומי</SelectItem>
+                <SelectItem value="month">חודשי</SelectItem>
+                <SelectItem value="period">תקופה</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {mode === "day" ? (
+            <div className="[&>*]:mb-0">
+              <DailyDateNav date={date} onDateChange={setDate} />
+            </div>
+          ) : null}
+          {mode === "month" ? (
+            <MonthPicker
+              month={month}
+              year={year}
+              onMonthChange={setMonth}
+              onYearChange={setYear}
+            />
+          ) : null}
+          {mode === "period" ? (
+            <PeriodPicker
+              startDate={periodStart}
+              endDate={periodEnd}
+              onStartDateChange={setPeriodStart}
+              onEndDateChange={setPeriodEnd}
+            />
+          ) : null}
+        </div>
         <div className="flex items-center gap-2">
           {hasRows ? (
             <Button
@@ -531,6 +654,15 @@ export default function TransportationSummary() {
             <DialogTitle>הוספת הסעה</DialogTitle>
           </DialogHeader>
           <div className="space-y-3 mt-2">
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">תאריך</label>
+              <input
+                type="date"
+                value={addForm.date || ""}
+                onChange={(event) => changeFormDate(event.target.value)}
+                className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground mb-1 block">סוג רכב</label>
               <SearchableSelect
@@ -618,7 +750,7 @@ export default function TransportationSummary() {
               <Button variant="outline" onClick={() => setAddOpen(false)}>
                 ביטול
               </Button>
-              <Button onClick={handleAdd} disabled={createSummary.isPending}>
+              <Button onClick={handleAdd} disabled={createSummary.isPending || formDateLoading}>
                 <Plus size={14} className="ml-2" />
                 הוסף
               </Button>
@@ -627,31 +759,52 @@ export default function TransportationSummary() {
         </DialogContent>
       </Dialog>
 
-      <TooltipProvider delayDuration={300}>
-        <SummaryTable
-          rows={usualRows}
-          isLoading={isLoading}
-          emptyText={otherRows.length === 0 ? "אין הסעות ליום זה" : ""}
-          showOtherIcon
-          saveCell={saveCell}
-          cellSaving={cellSaving}
-          resetKey={resetKey}
-          resetRowId={resetRowId}
-        />
-        {otherRows.length > 0 ? (
-          <div className="space-y-2">
-            <h2 className="text-sm font-semibold">הסעות מקבלנים אחרים</h2>
-            <SummaryTable
-              rows={otherRows}
-              showInvitedFrom
-              saveCell={saveCell}
-              cellSaving={cellSaving}
-              resetKey={resetKey}
-              resetRowId={resetRowId}
-            />
-          </div>
-        ) : null}
-      </TooltipProvider>
+      {periodIncomplete ? (
+        <p className="text-sm text-muted-foreground">בחר תאריך התחלה וסוף להצגת הדוח</p>
+      ) : null}
+      {periodInvalid ? (
+        <p className="text-sm text-muted-foreground">
+          תאריך ההתחלה חייב להיות לפני תאריך הסיום או שווה לו
+        </p>
+      ) : null}
+
+      {mode !== "period" || periodReady ? (
+        <TooltipProvider delayDuration={300}>
+          <SummaryTable
+            rows={usualRows}
+            isLoading={isLoading}
+            emptyText={
+              otherRows.length === 0
+                ? mode === "month"
+                  ? "אין הסעות לחודש זה"
+                  : mode === "period"
+                    ? "אין הסעות לתקופה זו"
+                    : "אין הסעות ליום זה"
+                : ""
+            }
+            showDate={mode !== "day"}
+            showOtherIcon
+            saveCell={saveCell}
+            cellSaving={cellSaving}
+            resetKey={resetKey}
+            resetRowId={resetRowId}
+          />
+          {otherRows.length > 0 ? (
+            <div className="space-y-2">
+              <h2 className="text-sm font-semibold">הסעות מקבלנים אחרים</h2>
+              <SummaryTable
+                rows={otherRows}
+                showDate={mode !== "day"}
+                showInvitedFrom
+                saveCell={saveCell}
+                cellSaving={cellSaving}
+                resetKey={resetKey}
+                resetRowId={resetRowId}
+              />
+            </div>
+          ) : null}
+        </TooltipProvider>
+      ) : null}
     </div>
   );
 }
