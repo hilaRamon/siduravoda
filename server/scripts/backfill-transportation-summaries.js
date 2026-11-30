@@ -1,6 +1,8 @@
 /**
  * Create transportation summary rows for logistics that already exist.
- * Inserts a row only when one is missing. Safe to run again.
+ * Inserts a row only when one is missing.
+ * A later run updates the workplace and departure time on existing logistics rows.
+ * Safe to run again.
  *
  * Run after marking the vehicles that should be included:
  *   npm run backfill:transportation-summaries
@@ -21,7 +23,7 @@ async function main() {
   await mongoose.connect(mongoUri);
   const result = await backfillTransportationSummaries();
   console.log(
-    `Done. Logistics rows: ${result.logistics}. Inserted: ${result.inserted}. Skipped: ${result.skipped}.`,
+    `Done. Logistics rows: ${result.logistics}. Inserted: ${result.inserted}. Updated: ${result.updated}. Skipped: ${result.skipped}.`,
   );
   await mongoose.disconnect();
 }

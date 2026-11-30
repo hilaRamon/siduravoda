@@ -25,10 +25,12 @@ export function planLogisticsInsert({
   existingRows = [],
 }) {
   const rows = rowsForVehicle(existingRows, date, vehicleId);
-  if (rows.some((row) => row.source === "logistics")) {
-    return { action: "skip", reason: "exists" };
-  }
   const departureTime = logisticsDepartureTime(exitTime);
+  const destination = workplaceName || "";
+  const logisticsRow = rows.find((row) => row.source === "logistics");
+  if (logisticsRow) {
+    return planLogisticsUpdate(rows, logisticsRow, departureTime, destination);
+  }
   if (rows.some((row) => row.departure_time === departureTime)) {
     return { action: "skip", reason: "hour-taken" };
   }
@@ -39,11 +41,34 @@ export function planLogisticsInsert({
       vehicle_id: vehicleId,
       source: "logistics",
       assembly: DEFAULT_ASSEMBLY,
-      destination: workplaceName || "",
+      destination,
       departure_time: departureTime,
       return_time: DEFAULT_RETURN_TIME,
     },
   };
+}
+
+function planLogisticsUpdate(rows, logisticsRow, departureTime, destination) {
+  const patch = {};
+  const hourTaken = rows.some(
+    (row) => row !== logisticsRow && row.departure_time === departureTime,
+  );
+  if (logisticsRow.departure_time !== departureTime && !hourTaken) {
+    patch.departure_time = departureTime;
+  }
+  if ((logisticsRow.destination || "") !== destination) {
+    patch.destination = destination;
+  }
+  if (Object.keys(patch).length === 0) {
+    return {
+      action: "skip",
+      reason:
+        hourTaken && logisticsRow.departure_time !== departureTime
+          ? "hour-taken"
+          : "exists",
+    };
+  }
+  return { action: "update", id: logisticsRow.id, values: patch };
 }
 
 export function planManualInsert({

@@ -41,19 +41,120 @@ describe("planLogisticsInsert", () => {
     assert.equal(plan.values.departure_time, "06:35");
   });
 
-  it("does not insert a second logistics row for the same date and vehicle", () => {
+  it("leaves an existing logistics row when the workplace and hour match", () => {
     const plan = planLogisticsInsert({
       ...base,
       existingRows: [
         {
+          id: "row-1",
           date: "2026-11-26",
           vehicle_id: "bus-1",
           source: "logistics",
+          destination: "לול הנגב",
           departure_time: "07:10",
         },
       ],
     });
     assert.deepEqual(plan, { action: "skip", reason: "exists" });
+  });
+
+  it("updates the departure time when the logistics hour changes", () => {
+    const plan = planLogisticsInsert({
+      ...base,
+      exitTime: "08:20",
+      existingRows: [
+        {
+          id: "row-1",
+          date: "2026-11-26",
+          vehicle_id: "bus-1",
+          source: "logistics",
+          destination: "לול הנגב",
+          departure_time: "07:10",
+        },
+      ],
+    });
+    assert.deepEqual(plan, {
+      action: "update",
+      id: "row-1",
+      values: { departure_time: "08:20" },
+    });
+  });
+
+  it("updates the destination when the workplace changes", () => {
+    const plan = planLogisticsInsert({
+      ...base,
+      workplaceName: "רפת",
+      existingRows: [
+        {
+          id: "row-1",
+          date: "2026-11-26",
+          vehicle_id: "bus-1",
+          source: "logistics",
+          destination: "לול הנגב",
+          departure_time: "07:10",
+        },
+      ],
+    });
+    assert.deepEqual(plan, {
+      action: "update",
+      id: "row-1",
+      values: { destination: "רפת" },
+    });
+  });
+
+  it("does not move a logistics row onto an hour another ride already uses", () => {
+    const plan = planLogisticsInsert({
+      ...base,
+      exitTime: "09:00",
+      existingRows: [
+        {
+          id: "row-1",
+          date: "2026-11-26",
+          vehicle_id: "bus-1",
+          source: "logistics",
+          destination: "לול הנגב",
+          departure_time: "07:10",
+        },
+        {
+          id: "row-2",
+          date: "2026-11-26",
+          vehicle_id: "bus-1",
+          source: "manual",
+          departure_time: "09:00",
+        },
+      ],
+    });
+    assert.deepEqual(plan, { action: "skip", reason: "hour-taken" });
+  });
+
+  it("updates the workplace when the new hour is already taken", () => {
+    const plan = planLogisticsInsert({
+      ...base,
+      exitTime: "09:00",
+      workplaceName: "רפת",
+      existingRows: [
+        {
+          id: "row-1",
+          date: "2026-11-26",
+          vehicle_id: "bus-1",
+          source: "logistics",
+          destination: "לול הנגב",
+          departure_time: "07:10",
+        },
+        {
+          id: "row-2",
+          date: "2026-11-26",
+          vehicle_id: "bus-1",
+          source: "manual",
+          departure_time: "09:00",
+        },
+      ],
+    });
+    assert.deepEqual(plan, {
+      action: "update",
+      id: "row-1",
+      values: { destination: "רפת" },
+    });
   });
 
   it("skips when a manual row already uses that hour", () => {

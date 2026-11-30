@@ -238,7 +238,7 @@ export default function TransportationSummary() {
             ) : (
               rows.map((row) => (
                 <tr
-                  key={`${row.id}-${resetRowId === row.id ? resetKey : 0}`}
+                  key={`${row.id}-${row.destination || ""}-${row.departure_time || ""}-${resetRowId === row.id ? resetKey : 0}`}
                   className="border-t border-border"
                 >
                   <td className="px-3 py-2 font-medium">{row.vehicle_name}</td>

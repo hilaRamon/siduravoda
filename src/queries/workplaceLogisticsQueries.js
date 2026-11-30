@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { workplaceLogisticsApi } from "@/api/workplaceLogisticsApi";
+import { transportationSummaryKeys } from "@/queries/transportationSummaryQueries";
 
 export const workplaceLogisticsKeys = {
   all: ["workplace-logistics"],
@@ -12,9 +13,11 @@ function invalidateWorkplaceLogisticsQueries(queryClient, date) {
   if (date) {
     queryClient.invalidateQueries({ queryKey: workplaceLogisticsKeys.byDate(date) });
     queryClient.invalidateQueries({ queryKey: ["assignments", date] });
+    queryClient.invalidateQueries({ queryKey: transportationSummaryKeys.byDate(date) });
   } else {
     queryClient.invalidateQueries({ queryKey: workplaceLogisticsKeys.all });
     queryClient.invalidateQueries({ queryKey: ["assignments"] });
+    queryClient.invalidateQueries({ queryKey: transportationSummaryKeys.all });
   }
 }
 

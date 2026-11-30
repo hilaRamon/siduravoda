@@ -91,7 +91,7 @@ export async function listTransportationSummaries(query = {}) {
 }
 
 export async function ensureLogisticsSummaries(logistics) {
-  const result = { inserted: 0, skipped: 0 };
+  const result = { inserted: 0, updated: 0, skipped: 0 };
   if (!logistics?.date) return result;
   const vehicleIds = VEHICLE_SLOTS.map((key) => logistics[key]).filter(Boolean);
   if (vehicleIds.length === 0) return result;
@@ -120,6 +120,19 @@ export async function ensureLogisticsSummaries(logistics) {
       workplaceName,
       existingRows,
     });
+    if (plan.action === "update") {
+      try {
+        await transportationSummaryRepository.updateById(plan.id, plan.values);
+        result.updated += 1;
+      } catch (error) {
+        if (isDuplicateKey(error)) {
+          result.skipped += 1;
+          continue;
+        }
+        throw error;
+      }
+      continue;
+    }
     if (plan.action !== "insert") {
       result.skipped += 1;
       continue;
@@ -143,10 +156,11 @@ export async function backfillTransportationSummaries() {
     {},
     { sort: { date: 1 }, limit: 100000 },
   );
-  const totals = { logistics: logisticsRows.length, inserted: 0, skipped: 0 };
+  const totals = { logistics: logisticsRows.length, inserted: 0, updated: 0, skipped: 0 };
   for (const row of logisticsRows) {
     const result = await ensureLogisticsSummaries(row);
     totals.inserted += result.inserted;
+    totals.updated += result.updated;
     totals.skipped += result.skipped;
   }
   return totals;
