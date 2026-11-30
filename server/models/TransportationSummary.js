@@ -41,6 +41,11 @@ const transportationSummarySchema = new mongoose.Schema(
       trim: true,
     },
     notes: { type: String, default: "", trim: true },
+    logistics_id: { type: String, trim: true },
+    slot: {
+      type: String,
+      enum: ["vehicle_id", "vehicle_id_2", "vehicle_id_3"],
+    },
   },
   baseSchemaOptions,
 );
@@ -54,8 +59,14 @@ transportationSummarySchema.pre("validate", function requireOneRideTime() {
 });
 
 transportationSummarySchema.index(
-  { date: 1, vehicle_id: 1, departure_time: 1 },
-  { unique: true },
+  { logistics_id: 1, slot: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      logistics_id: { $type: "string" },
+      slot: { $type: "string" },
+    },
+  },
 );
 
 const TransportationSummary =

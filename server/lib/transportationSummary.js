@@ -44,10 +44,21 @@ export function logisticsDepartureTime(exitTime, date) {
   return value || defaultExitTime(date);
 }
 
-function rowsForVehicle(existingRows, date, vehicleId) {
-  return existingRows.filter(
-    (row) => row.date === date && row.vehicle_id === vehicleId,
-  );
+function patchLogisticsRow(row, { vehicleId, departureTime, destination, link }) {
+  const patch = {};
+  if (row.vehicle_id !== vehicleId) patch.vehicle_id = vehicleId;
+  if (storedDeparture(row.departure_time) !== departureTime) {
+    patch.departure_time = departureTime;
+  }
+  if ((row.destination || "") !== destination) patch.destination = destination;
+  if (link) {
+    patch.logistics_id = link.logisticsId;
+    patch.slot = link.slot;
+  }
+  if (Object.keys(patch).length === 0) {
+    return { action: "skip", reason: "exists" };
+  }
+  return { action: "update", id: row.id, values: patch };
 }
 
 export function planLogisticsInsert({
@@ -55,17 +66,35 @@ export function planLogisticsInsert({
   vehicleId,
   exitTime,
   workplaceName,
+  logisticsId,
+  slot,
   existingRows = [],
 }) {
-  const rows = rowsForVehicle(existingRows, date, vehicleId);
   const departureTime = logisticsDepartureTime(exitTime, date);
   const destination = workplaceName || "";
-  const logisticsRow = rows.find((row) => row.source === "logistics");
-  if (logisticsRow) {
-    return planLogisticsUpdate(rows, logisticsRow, departureTime, destination);
+  const linked = existingRows.find(
+    (row) => row.logistics_id === logisticsId && row.slot === slot,
+  );
+  if (linked) {
+    return patchLogisticsRow(linked, { vehicleId, departureTime, destination });
   }
-  if (rows.some((row) => storedDeparture(row.departure_time) === departureTime)) {
-    return { action: "skip", reason: "hour-taken" };
+  const unlinked = existingRows.filter(
+    (row) =>
+      row.source === "logistics" &&
+      !row.logistics_id &&
+      row.date === date &&
+      row.vehicle_id === vehicleId,
+  );
+  const adopt =
+    unlinked.find((row) => (row.destination || "") === destination) ||
+    (unlinked.length === 1 ? unlinked[0] : null);
+  if (adopt) {
+    return patchLogisticsRow(adopt, {
+      vehicleId,
+      departureTime,
+      destination,
+      link: { logisticsId, slot },
+    });
   }
   return {
     action: "insert",
@@ -73,6 +102,8 @@ export function planLogisticsInsert({
       date,
       vehicle_id: vehicleId,
       source: "logistics",
+      logistics_id: logisticsId,
+      slot,
       assembly: DEFAULT_ASSEMBLY,
       destination,
       departure_time: departureTime,
@@ -82,35 +113,11 @@ export function planLogisticsInsert({
   };
 }
 
-function planLogisticsUpdate(rows, logisticsRow, departureTime, destination) {
-  const patch = {};
-  const hourTaken = rows.some(
-    (row) => row !== logisticsRow && storedDeparture(row.departure_time) === departureTime,
-  );
-  if (logisticsRow.departure_time !== departureTime && !hourTaken) {
-    patch.departure_time = departureTime;
-  }
-  if ((logisticsRow.destination || "") !== destination) {
-    patch.destination = destination;
-  }
-  if (Object.keys(patch).length === 0) {
-    return {
-      action: "skip",
-      reason:
-        hourTaken && logisticsRow.departure_time !== departureTime
-          ? "hour-taken"
-          : "exists",
-    };
-  }
-  return { action: "update", id: logisticsRow.id, values: patch };
-}
-
 export function planManualInsert({
   date,
   vehicleId,
   departureTime,
   isTransportation,
-  existingRows = [],
   assembly,
   destination,
   returnTime,
@@ -132,10 +139,6 @@ export function planManualInsert({
   if (!rideHasClockTime(time, returnValue)) {
     return { action: "reject", reason: "time-required" };
   }
-  const rows = rowsForVehicle(existingRows, date, vehicleId);
-  if (rows.some((row) => storedDeparture(row.departure_time) === time)) {
-    return { action: "reject", reason: "hour-taken" };
-  }
   return {
     action: "insert",
     values: {
@@ -152,23 +155,22 @@ export function planManualInsert({
   };
 }
 
-export function departureChangeAllowed(
-  existingRows,
-  { id, date, vehicleId, departureTime },
-) {
+export function departureChangeAllowed(_existingRows, { departureTime }) {
   const time = normalizeRideTime(departureTime);
   if (time != null && !isClockTime(time)) return false;
-  return !existingRows.some(
-    (row) =>
-      row.id !== id &&
-      row.date === date &&
-      row.vehicle_id === vehicleId &&
-      storedDeparture(row.departure_time) === time,
-  );
+  return true;
 }
 
-export function isSummaryRowVisible({ source, isTransportation, assigned }) {
+export function isSummaryRowVisible({
+  source,
+  isTransportation,
+  assigned,
+  logisticsId,
+  vehicleId,
+  slotVehicleId,
+}) {
   if (!isTransportation) return false;
   if (source === "manual") return true;
+  if (logisticsId) return Boolean(slotVehicleId) && slotVehicleId === vehicleId;
   return Boolean(assigned);
 }

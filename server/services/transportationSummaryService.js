@@ -2,7 +2,6 @@ import * as transportationSummaryRepository from "../repositories/transportation
 import * as vehicleRepository from "../repositories/vehicleRepository.js";
 import * as workplaceLogisticsRepository from "../repositories/workplaceLogisticsRepository.js";
 import {
-  departureChangeAllowed,
   isClockTime,
   isSummaryRowVisible,
   isTransportationVehicle,
@@ -21,7 +20,6 @@ const MESSAGES = {
   "not-transportation": "הרכב אינו מסומן כרכב הסעה",
   "departure-required": "יש לבחור שעת יציאה",
   "time-required": "יש לבחור שעת יציאה או שעת חזרה",
-  "hour-taken": "לרכב זה כבר יש הסעה בשעה הזו",
   "not-found": "ההסעה לא נמצאה",
   "vehicle-not-found": "הרכב לא נמצא",
   "domain-invalid": "תחום לא חוקי",
@@ -103,12 +101,18 @@ export async function listTransportationSummaries(query = {}) {
     ),
   ]);
   const assigned = assignedVehicleIds(logistics);
+  const logisticsById = Object.fromEntries(logistics.map((row) => [row.id, row]));
   return rows
     .filter((row) =>
       isSummaryRowVisible({
         source: row.source,
         isTransportation: row.is_transportation,
         assigned: assigned.has(row.vehicle_id),
+        logisticsId: row.logistics_id,
+        vehicleId: row.vehicle_id,
+        slotVehicleId: row.logistics_id
+          ? logisticsById[row.logistics_id]?.[row.slot]
+          : null,
       }),
     )
     .sort((a, b) => {
@@ -118,12 +122,48 @@ export async function listTransportationSummaries(query = {}) {
     });
 }
 
+async function applyLogisticsPlan(plan, result) {
+  if (plan.action === "update") {
+    await transportationSummaryRepository.updateById(plan.id, plan.values);
+    result.updated += 1;
+    return;
+  }
+  if (plan.action !== "insert") {
+    result.skipped += 1;
+    return;
+  }
+  try {
+    await transportationSummaryRepository.create(plan.values);
+    result.inserted += 1;
+  } catch (error) {
+    if (!isDuplicateKey(error)) throw error;
+    const existing = await transportationSummaryRepository.find(
+      { logistics_id: plan.values.logistics_id, slot: plan.values.slot },
+      { limit: 1 },
+    );
+    if (!existing[0]) {
+      result.skipped += 1;
+      return;
+    }
+    await transportationSummaryRepository.updateById(existing[0].id, {
+      vehicle_id: plan.values.vehicle_id,
+      destination: plan.values.destination,
+      departure_time: plan.values.departure_time,
+    });
+    result.updated += 1;
+  }
+}
+
 export async function ensureLogisticsSummaries(logistics) {
   const result = { inserted: 0, updated: 0, skipped: 0 };
-  if (!logistics?.date) return result;
-  const vehicleIds = VEHICLE_SLOTS.map((key) => logistics[key]).filter(Boolean);
-  if (vehicleIds.length === 0) return result;
+  if (!logistics?.date || !logistics.id) return result;
+  const slots = VEHICLE_SLOTS.map((slot) => ({
+    slot,
+    vehicleId: logistics[slot],
+  })).filter((item) => item.vehicleId);
+  if (slots.length === 0) return result;
 
+  const vehicleIds = [...new Set(slots.map((item) => item.vehicleId))];
   const vehicles = await vehicleRepository.find(
     { _id: { $in: vehicleIds } },
     { limit: 10 },
@@ -131,50 +171,32 @@ export async function ensureLogisticsSummaries(logistics) {
   const vehicleById = Object.fromEntries(vehicles.map((vehicle) => [vehicle.id, vehicle]));
   const workplaceName = logistics.workplace?.name || "";
 
-  for (const vehicleId of vehicleIds) {
+  for (const { slot, vehicleId } of slots) {
     const vehicle = vehicleById[vehicleId];
     if (!isTransportationVehicle(vehicle)) {
       result.skipped += 1;
       continue;
     }
     const existingRows = await transportationSummaryRepository.find(
-      { date: logistics.date, vehicle_id: vehicleId },
-      { limit: 20 },
+      {
+        date: logistics.date,
+        $or: [
+          { logistics_id: logistics.id, slot },
+          { vehicle_id: vehicleId, source: "logistics", logistics_id: null },
+        ],
+      },
+      { limit: 1000 },
     );
     const plan = planLogisticsInsert({
       date: logistics.date,
       vehicleId,
       exitTime: logistics.exit_time,
       workplaceName,
+      logisticsId: logistics.id,
+      slot,
       existingRows,
     });
-    if (plan.action === "update") {
-      try {
-        await transportationSummaryRepository.updateById(plan.id, plan.values);
-        result.updated += 1;
-      } catch (error) {
-        if (isDuplicateKey(error)) {
-          result.skipped += 1;
-          continue;
-        }
-        throw error;
-      }
-      continue;
-    }
-    if (plan.action !== "insert") {
-      result.skipped += 1;
-      continue;
-    }
-    try {
-      await transportationSummaryRepository.create(plan.values);
-      result.inserted += 1;
-    } catch (error) {
-      if (isDuplicateKey(error)) {
-        result.skipped += 1;
-        continue;
-      }
-      throw error;
-    }
+    await applyLogisticsPlan(plan, result);
   }
   return result;
 }
@@ -206,16 +228,11 @@ export async function createManualTransportationSummary(body = {}) {
   if (!vehicle) {
     throw new TransportationSummaryError(MESSAGES["vehicle-not-found"], 404);
   }
-  const existingRows = await transportationSummaryRepository.find(
-    { date: body.date, vehicle_id: vehicle.id },
-    { limit: 50 },
-  );
   const plan = planManualInsert({
     date: body.date,
     vehicleId: vehicle.id,
     departureTime,
     isTransportation: isTransportationVehicle(vehicle),
-    existingRows,
     assembly: body.assembly,
     destination: body.destination,
     returnTime,
@@ -225,14 +242,7 @@ export async function createManualTransportationSummary(body = {}) {
   if (plan.action === "reject") {
     throw new TransportationSummaryError(MESSAGES[plan.reason] || plan.reason);
   }
-  try {
-    return await transportationSummaryRepository.create(plan.values);
-  } catch (error) {
-    if (isDuplicateKey(error)) {
-      throw new TransportationSummaryError(MESSAGES["hour-taken"]);
-    }
-    throw error;
-  }
+  return transportationSummaryRepository.create(plan.values);
 }
 
 export async function updateTransportationSummary(id, body = {}) {
@@ -276,30 +286,6 @@ export async function updateTransportationSummary(id, body = {}) {
   ) {
     throw new TransportationSummaryError(MESSAGES["time-required"]);
   }
-  if (touchesDeparture) {
-    const existingRows = await transportationSummaryRepository.find(
-      { date: current.date, vehicle_id: current.vehicle_id },
-      { limit: 50 },
-    );
-    if (
-      !departureChangeAllowed(existingRows, {
-        id: current.id,
-        date: current.date,
-        vehicleId: current.vehicle_id,
-        departureTime: nextDeparture,
-      })
-    ) {
-      throw new TransportationSummaryError(MESSAGES["hour-taken"]);
-    }
-  }
-
   if (Object.keys(patch).length === 0) return current;
-  try {
-    return await transportationSummaryRepository.updateById(id, patch);
-  } catch (error) {
-    if (isDuplicateKey(error)) {
-      throw new TransportationSummaryError(MESSAGES["hour-taken"]);
-    }
-    throw error;
-  }
+  return transportationSummaryRepository.updateById(id, patch);
 }

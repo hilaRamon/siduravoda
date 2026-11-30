@@ -21,11 +21,19 @@ function VehicleFormModal({ vehicle, onSave, onClose }) {
     license_plate: vehicle?.license_plate || '',
     insurance: vehicle?.insurance || '',
     is_transportation: vehicle?.is_transportation === true,
+    amount: vehicle?.is_transportation ? String(vehicle.amount ?? 1) : '1',
   });
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    onSave(form);
+    const data = {
+      name: form.name,
+      license_plate: form.license_plate,
+      insurance: form.insurance,
+      is_transportation: form.is_transportation,
+    };
+    if (form.is_transportation) data.amount = Number(form.amount);
+    onSave(data);
   };
 
   return (
@@ -52,11 +60,28 @@ function VehicleFormModal({ vehicle, onSave, onClose }) {
               id="is_transportation"
               checked={form.is_transportation}
               onCheckedChange={(checked) =>
-                setForm({ ...form, is_transportation: checked === true })
+                setForm({
+                  ...form,
+                  is_transportation: checked === true,
+                  amount: checked === true ? form.amount || '1' : form.amount,
+                })
               }
             />
             <label htmlFor="is_transportation" className="text-sm">רכב הסעה</label>
           </div>
+          {form.is_transportation ? (
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">כמות</label>
+              <Input
+                type="number"
+                min="1"
+                step="1"
+                value={form.amount}
+                onChange={(event) => setForm({ ...form, amount: event.target.value })}
+                required
+              />
+            </div>
+          ) : null}
           <div className="flex gap-2 justify-end pt-1">
             <Button type="button" variant="outline" onClick={onClose}>ביטול</Button>
             <Button type="submit">{vehicle ? 'שמור' : 'הוסף'}</Button>
@@ -131,14 +156,15 @@ export default function Vehicles() {
               <th className="px-4 py-3 text-right font-semibold text-muted-foreground text-xs">לוחית רישוי</th>
               <th className="px-4 py-3 text-right font-semibold text-muted-foreground text-xs">ביטוח</th>
               <th className="px-4 py-3 text-right font-semibold text-muted-foreground text-xs">רכב הסעה</th>
+              <th className="px-4 py-3 text-right font-semibold text-muted-foreground text-xs">כמות</th>
               <th className="px-4 py-3 w-20"></th>
             </tr>
           </thead>
           <tbody>
             {isLoading ? (
-              <tr><td colSpan={6} className="text-center py-10 text-muted-foreground">טוען...</td></tr>
+              <tr><td colSpan={7} className="text-center py-10 text-muted-foreground">טוען...</td></tr>
             ) : filtered.length === 0 ? (
-              <tr><td colSpan={6} className="text-center py-10 text-muted-foreground">אין רכבים</td></tr>
+              <tr><td colSpan={7} className="text-center py-10 text-muted-foreground">אין רכבים</td></tr>
             ) : (
               filtered.map((v, idx) => (
                 <tr key={v.id} className="hover:bg-secondary/20 transition-colors">
@@ -147,6 +173,7 @@ export default function Vehicles() {
                   <td className="px-4 py-3 text-muted-foreground">{v.license_plate || '—'}</td>
                   <td className="px-4 py-3 text-muted-foreground text-xs">{v.insurance || '—'}</td>
                   <td className="px-4 py-3 text-muted-foreground text-xs">{v.is_transportation ? 'כן' : 'לא'}</td>
+                  <td className="px-4 py-3 text-muted-foreground text-xs">{v.is_transportation ? v.amount ?? '' : ''}</td>
                   <td className="px-4 py-3">
                     <div className="flex gap-1 justify-end">
                       <button onClick={() => { setEditVehicle(v); setShowForm(true); }}

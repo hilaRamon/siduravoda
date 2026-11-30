@@ -29,6 +29,8 @@ function toJson(doc) {
     return_time: raw.return_time == null || raw.return_time === "" ? null : raw.return_time,
     domain: raw.domain ?? "עבודה",
     notes: raw.notes ?? "",
+    logistics_id: raw.logistics_id || null,
+    slot: raw.slot || null,
     created_date: raw.created_date,
     updated_date: raw.updated_date,
   };

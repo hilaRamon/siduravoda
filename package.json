@@ -14,6 +14,7 @@
     "migrate:farms": "node server/scripts/migrate-farms.js",
     "backfill:transportation-summaries": "node server/scripts/backfill-transportation-summaries.js",
     "mark:transportation-vehicles": "node server/scripts/mark-transportation-vehicles.js",
+    "merge:transportation-vehicles": "node server/scripts/merge-transportation-vehicles.js",
     "build": "vite build",
     "start": "node server/index.js",
     "lint": "eslint . --quiet",

@@ -2,6 +2,7 @@ import { Truck } from "lucide-react";
 import WorkplaceLogisticsCard from "./WorkplaceLogisticsCard";
 import { useLogisticsByWorkplace } from "@/hooks/assignments/useLogisticsByWorkplace";
 import { useLogisticsWorkplaces } from "@/hooks/assignments/useLogisticsWorkplaces";
+import { useTransportationSummaries } from "@/queries/transportationSummaryQueries";
 import {
   useCreateWorkplaceLogistics,
   useUpdateWorkplaceLogistics,
@@ -14,6 +15,7 @@ export default function LogisticsSidebar({ date, assignments }) {
 
   const saving = createLogistics.isPending || updateLogistics.isPending;
   const { logisticsList, logisticsMap } = useLogisticsByWorkplace(date);
+  const { data: summaryRows = [] } = useTransportationSummaries(date);
   const { workplaces } = useLogisticsWorkplaces(date, assignments);
 
   const handleSave = async (workplaceId, data) => {
@@ -73,6 +75,7 @@ export default function LogisticsSidebar({ date, assignments }) {
             requestedVolunteers={wp.requestedVolunteers}
             logistics={logisticsMap[wp.id]}
             allLogistics={logisticsList}
+            summaryRows={summaryRows}
             onSave={handleSave}
             saving={saving}
           />

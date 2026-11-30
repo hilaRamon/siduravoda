@@ -21,6 +21,15 @@ function parseBoolean(value) {
   return Boolean(value);
 }
 
+function parseAmount(value) {
+  if (value == null || value === "") return null;
+  const amount = Number(value);
+  if (!Number.isInteger(amount) || amount < 1) {
+    throw new VehicleError("amount must be a whole number of at least 1");
+  }
+  return amount;
+}
+
 function normalizeInput(body = {}, { partial = false } = {}) {
   const data = {};
 
@@ -42,6 +51,13 @@ function normalizeInput(body = {}, { partial = false } = {}) {
     data.is_transportation = parseBoolean(body.is_transportation);
   } else if (!partial) {
     data.is_transportation = false;
+  }
+
+  if (data.is_transportation === true) {
+    if (body.amount !== undefined) data.amount = parseAmount(body.amount);
+    else if (!partial) data.amount = 1;
+  } else if (body.amount !== undefined && partial && body.is_transportation === undefined) {
+    data.amount = parseAmount(body.amount);
   }
 
   return data;

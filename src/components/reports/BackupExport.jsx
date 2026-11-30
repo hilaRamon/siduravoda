@@ -105,6 +105,7 @@ async function buildAllWorkbooks() {
     'לוחית רישוי': v.license_plate || '',
     'ביטוח': v.insurance || '',
     'רכב הסעה': v.is_transportation ? 'כן' : 'לא',
+    'כמות': v.is_transportation ? v.amount ?? '' : '',
   })));
   const wbVehicles = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wbVehicles, wsVehicles, 'רכבים');
@@ -171,6 +172,7 @@ async function exportVehicles() {
     'לוחית רישוי': v.license_plate || '',
     'ביטוח': v.insurance || '',
     'רכב הסעה': v.is_transportation ? 'כן' : 'לא',
+    'כמות': v.is_transportation ? v.amount ?? '' : '',
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
@@ -230,7 +232,7 @@ const EXPORTS = [
   {
     key: 'vehicles',
     label: 'רכבים',
-    desc: 'שם רכב, לוחית רישוי, ביטוח, רכב הסעה',
+    desc: 'שם רכב, לוחית רישוי, ביטוח, רכב הסעה, כמות',
     fn: exportVehicles,
   },
   {

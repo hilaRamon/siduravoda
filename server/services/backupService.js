@@ -115,6 +115,7 @@ function buildWorkbookFiles(data, exportDateStr) {
       "לוחית רישוי": v.license_plate || "",
       ביטוח: v.insurance || "",
       "רכב הסעה": v.is_transportation === true ? "כן" : "לא",
+      כמות: v.is_transportation === true ? v.amount ?? "" : "",
     })),
   );
   const wbVehicles = XLSX.utils.book_new();

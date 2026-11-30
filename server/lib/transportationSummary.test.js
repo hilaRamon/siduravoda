@@ -1,6 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  needsTransportationAmountConfirm,
+  transportationUseCount,
+} from "../../src/lib/transportationUse.js";
+import {
   departureChangeAllowed,
   isSummaryRowVisible,
   isTransportationVehicle,
@@ -9,6 +13,38 @@ import {
   planLogisticsInsert,
   planManualInsert,
 } from "./transportationSummary.js";
+
+describe("transportation amount", () => {
+  const logisticsRows = [
+    { workplace_id: "a", vehicle_id: "bus-1", vehicle_id_2: "bus-1" },
+    { workplace_id: "b", vehicle_id: "bus-2" },
+  ];
+  const summaryRows = [
+    { source: "manual", vehicle_id: "bus-1" },
+    { source: "logistics", vehicle_id: "bus-1" },
+  ];
+
+  it("counts logistics pickers and manual rows, not logistics summary rows", () => {
+    assert.equal(
+      transportationUseCount({
+        vehicleId: "bus-1",
+        logisticsRows,
+        summaryRows,
+      }),
+      3,
+    );
+  });
+
+  it("asks only when the next use would pass the amount", () => {
+    const vehicle = { is_transportation: true, amount: 3, name: "מיניבוס" };
+    assert.equal(needsTransportationAmountConfirm(vehicle, 2), false);
+    assert.equal(needsTransportationAmountConfirm(vehicle, 3), true);
+    assert.equal(
+      needsTransportationAmountConfirm({ is_transportation: false, amount: 1 }, 0),
+      false,
+    );
+  });
+});
 
 describe("domain and notes", () => {
   it("keeps an empty value and the four domains", () => {
@@ -43,6 +79,8 @@ describe("planLogisticsInsert", () => {
     vehicleId: "bus-1",
     exitTime: "07:10",
     workplaceName: "לול הנגב",
+    logisticsId: "log-1",
+    slot: "vehicle_id",
     existingRows: [],
   };
 
@@ -50,6 +88,8 @@ describe("planLogisticsInsert", () => {
     const plan = planLogisticsInsert(base);
     assert.equal(plan.action, "insert");
     assert.equal(plan.values.source, "logistics");
+    assert.equal(plan.values.logistics_id, "log-1");
+    assert.equal(plan.values.slot, "vehicle_id");
     assert.equal(plan.values.destination, "לול הנגב");
     assert.equal(plan.values.departure_time, "07:10");
     assert.equal(plan.values.assembly, "טצ");
@@ -88,6 +128,8 @@ describe("planLogisticsInsert", () => {
           date: "2026-11-26",
           vehicle_id: "bus-1",
           source: "logistics",
+          logistics_id: "log-1",
+          slot: "vehicle_id",
           destination: "לול הנגב",
           departure_time: "07:10",
         },
@@ -106,6 +148,8 @@ describe("planLogisticsInsert", () => {
           date: "2026-11-26",
           vehicle_id: "bus-1",
           source: "logistics",
+          logistics_id: "log-1",
+          slot: "vehicle_id",
           destination: "לול הנגב",
           departure_time: "07:10",
         },
@@ -128,6 +172,8 @@ describe("planLogisticsInsert", () => {
           date: "2026-11-26",
           vehicle_id: "bus-1",
           source: "logistics",
+          logistics_id: "log-1",
+          slot: "vehicle_id",
           destination: "לול הנגב",
           departure_time: "07:10",
         },
@@ -140,32 +186,7 @@ describe("planLogisticsInsert", () => {
     });
   });
 
-  it("does not move a logistics row onto an hour another ride already uses", () => {
-    const plan = planLogisticsInsert({
-      ...base,
-      exitTime: "09:00",
-      existingRows: [
-        {
-          id: "row-1",
-          date: "2026-11-26",
-          vehicle_id: "bus-1",
-          source: "logistics",
-          destination: "לול הנגב",
-          departure_time: "07:10",
-        },
-        {
-          id: "row-2",
-          date: "2026-11-26",
-          vehicle_id: "bus-1",
-          source: "manual",
-          departure_time: "09:00",
-        },
-      ],
-    });
-    assert.deepEqual(plan, { action: "skip", reason: "hour-taken" });
-  });
-
-  it("updates the workplace when the new hour is already taken", () => {
+  it("updates the departure time even when another ride uses that hour", () => {
     const plan = planLogisticsInsert({
       ...base,
       exitTime: "09:00",
@@ -176,6 +197,8 @@ describe("planLogisticsInsert", () => {
           date: "2026-11-26",
           vehicle_id: "bus-1",
           source: "logistics",
+          logistics_id: "log-1",
+          slot: "vehicle_id",
           destination: "לול הנגב",
           departure_time: "07:10",
         },
@@ -191,11 +214,11 @@ describe("planLogisticsInsert", () => {
     assert.deepEqual(plan, {
       action: "update",
       id: "row-1",
-      values: { destination: "רפת" },
+      values: { destination: "רפת", departure_time: "09:00" },
     });
   });
 
-  it("skips when a manual row already uses that hour", () => {
+  it("inserts when a manual row already uses that hour", () => {
     const plan = planLogisticsInsert({
       ...base,
       existingRows: [
@@ -207,7 +230,57 @@ describe("planLogisticsInsert", () => {
         },
       ],
     });
-    assert.deepEqual(plan, { action: "skip", reason: "hour-taken" });
+    assert.equal(plan.action, "insert");
+    assert.equal(plan.values.departure_time, "07:10");
+  });
+
+  it("inserts a second slot when the vehicle already has a logistics row at that hour", () => {
+    const plan = planLogisticsInsert({
+      ...base,
+      logisticsId: "log-2",
+      slot: "vehicle_id",
+      existingRows: [
+        {
+          id: "row-1",
+          date: "2026-11-26",
+          vehicle_id: "bus-1",
+          source: "logistics",
+          logistics_id: "log-1",
+          slot: "vehicle_id",
+          destination: "רפת",
+          departure_time: "07:10",
+        },
+      ],
+    });
+    assert.equal(plan.action, "insert");
+    assert.equal(plan.values.logistics_id, "log-2");
+    assert.equal(plan.values.departure_time, "07:10");
+  });
+
+  it("attaches the only unlinked logistics row for that vehicle and day", () => {
+    const plan = planLogisticsInsert({
+      ...base,
+      workplaceName: "רפת",
+      existingRows: [
+        {
+          id: "row-1",
+          date: "2026-11-26",
+          vehicle_id: "bus-1",
+          source: "logistics",
+          destination: "לול הנגב",
+          departure_time: "07:10",
+        },
+      ],
+    });
+    assert.deepEqual(plan, {
+      action: "update",
+      id: "row-1",
+      values: {
+        destination: "רפת",
+        logistics_id: "log-1",
+        slot: "vehicle_id",
+      },
+    });
   });
 
   it("inserts when the same vehicle already has a manual row at another hour", () => {
@@ -289,7 +362,7 @@ describe("planManualInsert", () => {
     assert.equal(plan.values.notes, "להביא מים");
   });
 
-  it("rejects a second row at the same hour", () => {
+  it("inserts a second row at the same hour", () => {
     const plan = planManualInsert({
       date: "2026-11-26",
       vehicleId: "bus-1",
@@ -304,7 +377,8 @@ describe("planManualInsert", () => {
         },
       ],
     });
-    assert.deepEqual(plan, { action: "reject", reason: "hour-taken" });
+    assert.equal(plan.action, "insert");
+    assert.equal(plan.values.departure_time, "08:00");
   });
 
   it("keeps a null return time when the exit time is set", () => {
@@ -347,7 +421,7 @@ describe("planManualInsert", () => {
     assert.deepEqual(plan, { action: "reject", reason: "time-required" });
   });
 
-  it("rejects a second ride with no exit time", () => {
+  it("inserts a second ride with no exit time", () => {
     const plan = planManualInsert({
       date: "2026-11-30",
       vehicleId: "bus-1",
@@ -363,7 +437,9 @@ describe("planManualInsert", () => {
         },
       ],
     });
-    assert.deepEqual(plan, { action: "reject", reason: "hour-taken" });
+    assert.equal(plan.action, "insert");
+    assert.equal(plan.values.departure_time, null);
+    assert.equal(plan.values.return_time, "12:00");
   });
 
   it("allows a second row at a different hour", () => {
@@ -418,6 +494,34 @@ describe("summary row visibility", () => {
       false,
     );
   });
+
+  it("shows a linked logistics row while that slot still has the vehicle", () => {
+    assert.equal(
+      isSummaryRowVisible({
+        source: "logistics",
+        isTransportation: true,
+        assigned: true,
+        logisticsId: "log-1",
+        vehicleId: "bus-1",
+        slotVehicleId: "bus-1",
+      }),
+      true,
+    );
+  });
+
+  it("hides a linked logistics row when that slot has another vehicle", () => {
+    assert.equal(
+      isSummaryRowVisible({
+        source: "logistics",
+        isTransportation: true,
+        assigned: true,
+        logisticsId: "log-1",
+        vehicleId: "bus-1",
+        slotVehicleId: "bus-2",
+      }),
+      false,
+    );
+  });
 });
 
 describe("departureChangeAllowed", () => {
@@ -436,7 +540,7 @@ describe("departureChangeAllowed", () => {
     },
   ];
 
-  it("rejects an hour already used by the same vehicle that day", () => {
+  it("allows an hour already used by the same vehicle that day", () => {
     assert.equal(
       departureChangeAllowed(rows, {
         id: "b",
@@ -444,7 +548,7 @@ describe("departureChangeAllowed", () => {
         vehicleId: "bus-1",
         departureTime: "08:00",
       }),
-      false,
+      true,
     );
   });
 
@@ -472,7 +576,7 @@ describe("departureChangeAllowed", () => {
     );
   });
 
-  it("rejects a second ride with no exit time", () => {
+  it("allows a second ride with no exit time", () => {
     assert.equal(
       departureChangeAllowed(
         [
@@ -491,7 +595,7 @@ describe("departureChangeAllowed", () => {
           departureTime: "",
         },
       ),
-      false,
+      true,
     );
   });
 });

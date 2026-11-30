@@ -1,7 +1,13 @@
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
 import { ChevronsUpDown, Loader2, Plus } from "lucide-react";
+import { confirmAlert } from "@/components/AppAlert";
 import DailyDateNav from "@/components/DailyDateNav";
+import {
+  needsTransportationAmountConfirm,
+  transportationAmountMessage,
+  transportationUseCount,
+} from "@/lib/transportationUse";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -21,7 +27,7 @@ import {
 import { defaultExitTime, defaultReturnTime } from "@/lib/scheduleTimes";
 
 const cellClass =
-  "w-full h-8 text-sm border border-border rounded-md px-2 bg-background focus:outline-none focus:ring-1 focus:ring-primary/40";
+  "w-full h-8 appearance-none rounded-md border border-transparent bg-transparent px-2 text-sm transition-colors hover:bg-muted/40 focus:border-border focus:bg-muted focus:outline-none hover:focus:border-border hover:focus:bg-muted data-[state=open]:border-border data-[state=open]:bg-muted hover:data-[state=open]:border-border hover:data-[state=open]:bg-muted";
 
 const formTimeClass =
   "w-full h-9 border border-border rounded-lg px-3 py-2 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30";
@@ -85,12 +91,15 @@ function RideTimeField({ value, otherValue, onChange, triggerClassName, disabled
         <button
           type="button"
           dir="ltr"
-          className={`flex items-center justify-between gap-1 ${triggerClassName}`}
+          className={`group flex items-center justify-between gap-1 ${triggerClassName}`}
         >
           <span className={`truncate ${selectedLabel ? "" : "text-muted-foreground"}`}>
             {selectedLabel || placeholder}
           </span>
-          <ChevronsUpDown size={14} className="shrink-0 opacity-50" />
+          <ChevronsUpDown
+            size={14}
+            className="shrink-0 opacity-0 group-hover:opacity-50 group-focus:opacity-50 group-data-[state=open]:opacity-50"
+          />
         </button>
       )}
     />
@@ -144,16 +153,6 @@ export default function TransportationSummary() {
     [vehicles],
   );
 
-  const inUseIds = useMemo(() => {
-    const ids = new Set();
-    for (const row of logistics) {
-      for (const id of [row.vehicle_id, row.vehicle_id_2, row.vehicle_id_3]) {
-        if (id) ids.add(id);
-      }
-    }
-    return ids;
-  }, [logistics]);
-
   const saveCell = async (row, field, patch) => {
     const key = `${row.id}:${field}`;
     setSavingCell(key);
@@ -186,6 +185,18 @@ export default function TransportationSummary() {
     if (!addForm.departureTime && !addForm.returnTime) {
       setError("יש לבחור שעת יציאה או שעת חזרה");
       return;
+    }
+    const vehicle = transportationVehicles.find((item) => item.id === addForm.vehicleId);
+    const countBefore = transportationUseCount({
+      vehicleId: addForm.vehicleId,
+      logisticsRows: logistics,
+      summaryRows: rows,
+    });
+    if (vehicle && needsTransportationAmountConfirm(vehicle, countBefore)) {
+      const confirmed = await confirmAlert(
+        transportationAmountMessage(vehicle, countBefore),
+      );
+      if (!confirmed) return;
     }
     try {
       await createSummary.mutateAsync({
@@ -239,16 +250,7 @@ export default function TransportationSummary() {
                 }
                 getValue={(vehicle) => vehicle.id}
                 getSearchText={(vehicle) => vehicle.name || ""}
-                getLabel={(vehicle) => (
-                  <span className="flex items-center gap-2">
-                    <span>{vehicle.name}</span>
-                    {inUseIds.has(vehicle.id) ? (
-                      <span className="text-[10px] leading-none font-medium bg-primary/10 text-primary rounded-full px-1.5 py-0.5">
-                        בשימוש
-                      </span>
-                    ) : null}
-                  </span>
-                )}
+                getLabel={(vehicle) => vehicle.name || ""}
                 placeholder="בחר רכב הסעה"
                 searchPlaceholder="חיפוש רכב..."
                 emptyText="אין רכבי הסעה"
