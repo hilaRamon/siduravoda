@@ -10,22 +10,11 @@ import { format } from 'date-fns';
 import JSZip from 'jszip';
 import { mapAssignmentExportRow, normalizeAppSettings } from '@/lib/pricing';
 import { markWorkbookRtl } from '@/lib/excel';
+import { mapSummaryExportRow } from '@/lib/transportationSummaryExport';
 import { farmApi } from '@/api/farmApi';
 import { workplaceApi } from '@/api/workplaceApi';
 import { workplaceLogisticsApi } from '@/api/workplaceLogisticsApi';
 import { transportationSummaryApi } from '@/api/transportationSummaryApi';
-
-function mapSummaryExportRow(row) {
-  return {
-    תאריך: row.date || '',
-    'סוג רכב': row.vehicle_name || '',
-    התייצבות: row.assembly || '',
-    יעד: row.destination || '',
-    'שעת יציאה': row.departure_time || '',
-    'שעת חזרה': row.return_time || '',
-    מקור: row.source === 'manual' ? 'ידני' : 'לוגיסטיקה',
-  };
-}
 
 function mapLogisticsExportRow(row) {
   return {
@@ -103,6 +92,7 @@ async function buildAllWorkbooks() {
     'לוחית רישוי': v.license_plate || '',
     'ביטוח': v.insurance || '',
     'רכב הסעה': v.is_transportation ? 'כן' : 'לא',
+    'כמות': v.is_transportation ? v.amount ?? '' : '',
   })));
   const wbVehicles = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wbVehicles, wsVehicles, 'רכבים');
@@ -169,6 +159,7 @@ async function exportVehicles() {
     'לוחית רישוי': v.license_plate || '',
     'ביטוח': v.insurance || '',
     'רכב הסעה': v.is_transportation ? 'כן' : 'לא',
+    'כמות': v.is_transportation ? v.amount ?? '' : '',
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
@@ -228,7 +219,7 @@ const EXPORTS = [
   {
     key: 'vehicles',
     label: 'רכבים',
-    desc: 'שם רכב, לוחית רישוי, ביטוח, רכב הסעה',
+    desc: 'שם רכב, לוחית רישוי, ביטוח, רכב הסעה, כמות',
     fn: exportVehicles,
   },
   {
@@ -246,7 +237,7 @@ const EXPORTS = [
   {
     key: 'transportation',
     label: 'סיכום הסעות',
-    desc: 'תאריך, רכב, התייצבות, יעד, שעת יציאה, שעת חזרה',
+    desc: 'תאריך, רכב, התייצבות, יעד, שעת יציאה, שעת חזרה, תחום, הערות, הוזמן מ',
     fn: exportTransportationSummaries,
   },
 ];

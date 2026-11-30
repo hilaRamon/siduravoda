@@ -2,23 +2,28 @@ import * as transportationSummaryRepository from "../repositories/transportation
 import * as vehicleRepository from "../repositories/vehicleRepository.js";
 import * as workplaceLogisticsRepository from "../repositories/workplaceLogisticsRepository.js";
 import {
-  departureChangeAllowed,
-  isSummaryRowVisible,
+  isClockTime,
   isTransportationVehicle,
+  selectVisibleSummaries,
+  normalizeDomain,
+  normalizeInvitedFrom,
+  normalizeNotes,
+  normalizeRideTime,
   planLogisticsInsert,
   planManualInsert,
+  rideHasClockTime,
 } from "../lib/transportationSummary.js";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const TIME_RE = /^\d{2}:\d{2}$/;
 const VEHICLE_SLOTS = ["vehicle_id", "vehicle_id_2", "vehicle_id_3"];
 
 const MESSAGES = {
   "not-transportation": "הרכב אינו מסומן כרכב הסעה",
   "departure-required": "יש לבחור שעת יציאה",
-  "hour-taken": "לרכב זה כבר יש הסעה בשעה הזו",
+  "time-required": "יש לבחור שעת יציאה או שעת חזרה",
   "not-found": "ההסעה לא נמצאה",
   "vehicle-not-found": "הרכב לא נמצא",
+  "domain-invalid": "תחום לא חוקי",
 };
 
 export class TransportationSummaryError extends Error {
@@ -35,67 +40,142 @@ function assertDate(date) {
   }
 }
 
-function assertTime(value) {
-  if (!value || !TIME_RE.test(value)) {
+function assertRideTime(value) {
+  const time = normalizeRideTime(value);
+  if (time != null && !isClockTime(time)) {
     throw new TransportationSummaryError(MESSAGES["departure-required"]);
   }
+  return time;
+}
+
+function storedTime(value) {
+  return value == null || value === "" ? null : value;
+}
+
+function assertDomain(value) {
+  const domain = normalizeDomain(value);
+  if (domain == null) {
+    throw new TransportationSummaryError(MESSAGES["domain-invalid"]);
+  }
+  return domain;
+}
+
+function compareDepartureTime(left, right) {
+  const a = storedTime(left);
+  const b = storedTime(right);
+  if (a == null && b == null) return 0;
+  if (a == null) return 1;
+  if (b == null) return -1;
+  return a.localeCompare(b);
 }
 
 function isDuplicateKey(error) {
   return error?.code === 11000;
 }
 
-function assignedVehicleIds(logisticsRows) {
-  const ids = new Set();
-  for (const row of logisticsRows) {
-    for (const key of VEHICLE_SLOTS) {
-      if (row[key]) ids.add(row[key]);
-    }
+function compareSummaryRows(left, right, byDate) {
+  if (byDate && left.date !== right.date) {
+    return (left.date || "").localeCompare(right.date || "");
   }
-  return ids;
+  const byTime = compareDepartureTime(left.departure_time, right.departure_time);
+  if (byTime !== 0) return byTime;
+  return (left.vehicle_name || "").localeCompare(right.vehicle_name || "", "he");
+}
+
+function assertRangeDate(value, label) {
+  if (!value || !DATE_RE.test(value)) {
+    throw new TransportationSummaryError(`${label} must be YYYY-MM-DD`);
+  }
+}
+
+async function listSummariesForFilter(filter, { limit, byDate }) {
+  const [rows, logistics] = await Promise.all([
+    transportationSummaryRepository.find(filter, {
+      sort: byDate ? { date: 1, departure_time: 1 } : { departure_time: 1 },
+      limit,
+    }),
+    workplaceLogisticsRepository.find(filter, {
+      sort: byDate ? { date: 1, created_date: -1 } : { created_date: -1 },
+      limit,
+    }),
+  ]);
+  return selectVisibleSummaries(rows, logistics).sort((left, right) =>
+    compareSummaryRows(left, right, byDate),
+  );
 }
 
 export async function listTransportationSummaries(query = {}) {
-  if (!query.date) {
-    return transportationSummaryRepository.find(
-      {},
-      { sort: { date: 1, departure_time: 1 }, limit: 20000 },
+  if (query.date) {
+    assertDate(query.date);
+    return listSummariesForFilter(
+      { date: query.date },
+      { limit: 1000, byDate: false },
     );
   }
-  assertDate(query.date);
-  const [rows, logistics] = await Promise.all([
-    transportationSummaryRepository.find(
-      { date: query.date },
-      { sort: { departure_time: 1 }, limit: 1000 },
-    ),
-    workplaceLogisticsRepository.find(
-      { date: query.date },
-      { sort: { created_date: -1 }, limit: 1000 },
-    ),
-  ]);
-  const assigned = assignedVehicleIds(logistics);
-  return rows
-    .filter((row) =>
-      isSummaryRowVisible({
-        source: row.source,
-        isTransportation: row.is_transportation,
-        assigned: assigned.has(row.vehicle_id),
-      }),
-    )
-    .sort((a, b) => {
-      if (a.departure_time !== b.departure_time) {
-        return a.departure_time.localeCompare(b.departure_time);
-      }
-      return (a.vehicle_name || "").localeCompare(b.vehicle_name || "", "he");
+  if (query.startDate || query.endDate) {
+    if (!query.startDate || !query.endDate) {
+      throw new TransportationSummaryError("startDate and endDate are required");
+    }
+    assertRangeDate(query.startDate, "startDate");
+    assertRangeDate(query.endDate, "endDate");
+    if (query.startDate > query.endDate) {
+      throw new TransportationSummaryError(
+        "startDate must be before or equal to endDate",
+      );
+    }
+    return listSummariesForFilter(
+      { date: { $gte: query.startDate, $lte: query.endDate } },
+      { limit: 20000, byDate: true },
+    );
+  }
+  return transportationSummaryRepository.find(
+    {},
+    { sort: { date: 1, departure_time: 1 }, limit: 20000 },
+  );
+}
+
+async function applyLogisticsPlan(plan, result) {
+  if (plan.action === "update") {
+    await transportationSummaryRepository.updateById(plan.id, plan.values);
+    result.updated += 1;
+    return;
+  }
+  if (plan.action !== "insert") {
+    result.skipped += 1;
+    return;
+  }
+  try {
+    await transportationSummaryRepository.create(plan.values);
+    result.inserted += 1;
+  } catch (error) {
+    if (!isDuplicateKey(error)) throw error;
+    const existing = await transportationSummaryRepository.find(
+      { logistics_id: plan.values.logistics_id, slot: plan.values.slot },
+      { limit: 1 },
+    );
+    if (!existing[0]) {
+      result.skipped += 1;
+      return;
+    }
+    await transportationSummaryRepository.updateById(existing[0].id, {
+      vehicle_id: plan.values.vehicle_id,
+      destination: plan.values.destination,
+      departure_time: plan.values.departure_time,
     });
+    result.updated += 1;
+  }
 }
 
 export async function ensureLogisticsSummaries(logistics) {
-  const result = { inserted: 0, skipped: 0 };
-  if (!logistics?.date) return result;
-  const vehicleIds = VEHICLE_SLOTS.map((key) => logistics[key]).filter(Boolean);
-  if (vehicleIds.length === 0) return result;
+  const result = { inserted: 0, updated: 0, skipped: 0 };
+  if (!logistics?.date || !logistics.id) return result;
+  const slots = VEHICLE_SLOTS.map((slot) => ({
+    slot,
+    vehicleId: logistics[slot],
+  })).filter((item) => item.vehicleId);
+  if (slots.length === 0) return result;
 
+  const vehicleIds = [...new Set(slots.map((item) => item.vehicleId))];
   const vehicles = await vehicleRepository.find(
     { _id: { $in: vehicleIds } },
     { limit: 10 },
@@ -103,37 +183,32 @@ export async function ensureLogisticsSummaries(logistics) {
   const vehicleById = Object.fromEntries(vehicles.map((vehicle) => [vehicle.id, vehicle]));
   const workplaceName = logistics.workplace?.name || "";
 
-  for (const vehicleId of vehicleIds) {
+  for (const { slot, vehicleId } of slots) {
     const vehicle = vehicleById[vehicleId];
     if (!isTransportationVehicle(vehicle)) {
       result.skipped += 1;
       continue;
     }
     const existingRows = await transportationSummaryRepository.find(
-      { date: logistics.date, vehicle_id: vehicleId },
-      { limit: 20 },
+      {
+        date: logistics.date,
+        $or: [
+          { logistics_id: logistics.id, slot },
+          { vehicle_id: vehicleId, source: "logistics", logistics_id: null },
+        ],
+      },
+      { limit: 1000 },
     );
     const plan = planLogisticsInsert({
       date: logistics.date,
       vehicleId,
       exitTime: logistics.exit_time,
       workplaceName,
+      logisticsId: logistics.id,
+      slot,
       existingRows,
     });
-    if (plan.action !== "insert") {
-      result.skipped += 1;
-      continue;
-    }
-    try {
-      await transportationSummaryRepository.create(plan.values);
-      result.inserted += 1;
-    } catch (error) {
-      if (isDuplicateKey(error)) {
-        result.skipped += 1;
-        continue;
-      }
-      throw error;
-    }
+    await applyLogisticsPlan(plan, result);
   }
   return result;
 }
@@ -143,10 +218,11 @@ export async function backfillTransportationSummaries() {
     {},
     { sort: { date: 1 }, limit: 100000 },
   );
-  const totals = { logistics: logisticsRows.length, inserted: 0, skipped: 0 };
+  const totals = { logistics: logisticsRows.length, inserted: 0, updated: 0, skipped: 0 };
   for (const row of logisticsRows) {
     const result = await ensureLogisticsSummaries(row);
     totals.inserted += result.inserted;
+    totals.updated += result.updated;
     totals.skipped += result.skipped;
   }
   return totals;
@@ -157,39 +233,29 @@ export async function createManualTransportationSummary(body = {}) {
   if (!body.vehicle_id) {
     throw new TransportationSummaryError(MESSAGES["vehicle-not-found"], 404);
   }
-  assertTime(typeof body.departure_time === "string" ? body.departure_time.trim() : "");
+  const departureTime = assertRideTime(body.departure_time);
   const returnTime =
-    body.return_time === undefined ? undefined : String(body.return_time || "").trim();
-  if (returnTime !== undefined) assertTime(returnTime);
+    body.return_time === undefined ? undefined : assertRideTime(body.return_time);
   const vehicle = await vehicleRepository.findById(body.vehicle_id);
   if (!vehicle) {
     throw new TransportationSummaryError(MESSAGES["vehicle-not-found"], 404);
   }
-  const existingRows = await transportationSummaryRepository.find(
-    { date: body.date, vehicle_id: vehicle.id },
-    { limit: 50 },
-  );
   const plan = planManualInsert({
     date: body.date,
     vehicleId: vehicle.id,
-    departureTime: body.departure_time,
+    departureTime,
     isTransportation: isTransportationVehicle(vehicle),
-    existingRows,
     assembly: body.assembly,
     destination: body.destination,
     returnTime,
+    domain: assertDomain(body.domain),
+    notes: normalizeNotes(body.notes),
+    invitedFrom: body.invited_from,
   });
   if (plan.action === "reject") {
     throw new TransportationSummaryError(MESSAGES[plan.reason] || plan.reason);
   }
-  try {
-    return await transportationSummaryRepository.create(plan.values);
-  } catch (error) {
-    if (isDuplicateKey(error)) {
-      throw new TransportationSummaryError(MESSAGES["hour-taken"]);
-    }
-    throw error;
-  }
+  return transportationSummaryRepository.create(plan.values);
 }
 
 export async function updateTransportationSummary(id, body = {}) {
@@ -209,38 +275,33 @@ export async function updateTransportationSummary(id, body = {}) {
   if (body.destination !== undefined) {
     patch.destination = body.destination == null ? "" : String(body.destination);
   }
-  if (body.return_time !== undefined) {
-    const returnTime = String(body.return_time || "").trim();
-    assertTime(returnTime);
-    patch.return_time = returnTime;
+  if (body.domain !== undefined) {
+    patch.domain = assertDomain(body.domain);
   }
-  if (body.departure_time !== undefined) {
-    const departureTime = String(body.departure_time || "").trim();
-    assertTime(departureTime);
-    const existingRows = await transportationSummaryRepository.find(
-      { date: current.date, vehicle_id: current.vehicle_id },
-      { limit: 50 },
-    );
-    if (
-      !departureChangeAllowed(existingRows, {
-        id: current.id,
-        date: current.date,
-        vehicleId: current.vehicle_id,
-        departureTime,
-      })
-    ) {
-      throw new TransportationSummaryError(MESSAGES["hour-taken"]);
-    }
-    patch.departure_time = departureTime;
+  if (body.notes !== undefined) {
+    patch.notes = normalizeNotes(body.notes);
   }
-
+  if (body.invited_from !== undefined) {
+    patch.invited_from = normalizeInvitedFrom(body.invited_from);
+  }
+  const touchesDeparture = body.departure_time !== undefined;
+  const touchesReturn = body.return_time !== undefined;
+  let nextDeparture = storedTime(current.departure_time);
+  let nextReturn = storedTime(current.return_time);
+  if (touchesDeparture) {
+    nextDeparture = assertRideTime(body.departure_time);
+    patch.departure_time = nextDeparture;
+  }
+  if (touchesReturn) {
+    nextReturn = assertRideTime(body.return_time);
+    patch.return_time = nextReturn;
+  }
+  if (
+    (touchesDeparture || touchesReturn) &&
+    !rideHasClockTime(nextDeparture, nextReturn)
+  ) {
+    throw new TransportationSummaryError(MESSAGES["time-required"]);
+  }
   if (Object.keys(patch).length === 0) return current;
-  try {
-    return await transportationSummaryRepository.updateById(id, patch);
-  } catch (error) {
-    if (isDuplicateKey(error)) {
-      throw new TransportationSummaryError(MESSAGES["hour-taken"]);
-    }
-    throw error;
-  }
+  return transportationSummaryRepository.updateById(id, patch);
 }

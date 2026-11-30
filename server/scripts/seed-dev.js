@@ -26,6 +26,7 @@ import { ROLES } from "../config/permissions.js";
 import { ensurePermissionRulesSeeded } from "../services/permissionRuleService.js";
 import { migrateAssignmentWorkNumber } from "../lib/migrateAssignmentWorkNumber.js";
 import { PRICING_DEFAULTS, dailyToHourlyRate } from "../lib/pricing.js";
+import { defaultExitTime } from "../lib/scheduleTimes.js";
 
 const DEFAULT_ASSIGNMENT_RATE = dailyToHourlyRate(
   PRICING_DEFAULTS.default_daily_rate,
@@ -334,7 +335,9 @@ function buildSnapshot(date, dayAssignments, logisticsDocs, studentDocs, vehicle
         workplaceName: group.workplaceName,
         students: sortedStudents,
         vehicleName: vehicles,
-        exitTime: log.exit_time || (group.workplaceName.startsWith("תת") ? "" : "06:35"),
+        exitTime:
+          log.exit_time ||
+          (group.workplaceName.startsWith("תת") ? "" : defaultExitTime(date)),
         notes: log.notes || "",
       };
     })
@@ -584,7 +587,7 @@ async function main() {
         workplace_id: group.workplace_id,
         driver_student_id: driver.student_id,
         vehicle_id: idOf(vehicle),
-        exit_time: "06:35",
+        exit_time: defaultExitTime(date),
       });
     });
   }

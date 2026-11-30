@@ -8,6 +8,7 @@ const vehicleSchema = new mongoose.Schema(
     insurance: { type: String },
     notes: { type: String },
     is_transportation: { type: Boolean, default: false },
+    amount: { type: Number, min: 1 },
   },
   baseSchemaOptions,
 );

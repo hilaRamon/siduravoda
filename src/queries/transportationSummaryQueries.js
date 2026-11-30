@@ -4,6 +4,12 @@ import { transportationSummaryApi } from "@/api/transportationSummaryApi";
 export const transportationSummaryKeys = {
   all: ["transportation-summaries"],
   byDate: (date) => [...transportationSummaryKeys.all, date],
+  byRange: (startDate, endDate) => [
+    ...transportationSummaryKeys.all,
+    "range",
+    startDate,
+    endDate,
+  ],
 };
 
 export function useTransportationSummaries(date) {
@@ -14,13 +20,22 @@ export function useTransportationSummaries(date) {
   });
 }
 
+export function useTransportationSummariesInRange(startDate, endDate) {
+  const ordered = Boolean(startDate && endDate && startDate <= endDate);
+  return useQuery({
+    queryKey: transportationSummaryKeys.byRange(startDate, endDate),
+    queryFn: () => transportationSummaryApi.list({ startDate, endDate }),
+    enabled: ordered,
+  });
+}
+
 export function useCreateTransportationSummary() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data) => transportationSummaryApi.create(data),
-    onSuccess: (_result, variables) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: transportationSummaryKeys.byDate(variables?.date),
+        queryKey: transportationSummaryKeys.all,
       });
     },
   });
@@ -30,10 +45,32 @@ export function useUpdateTransportationSummary() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }) => transportationSummaryApi.update(id, data),
-    onSuccess: (_result, variables) => {
-      queryClient.invalidateQueries({
-        queryKey: transportationSummaryKeys.byDate(variables?.date),
+    onMutate: async ({ id, data, date, queryKey: requestedKey }) => {
+      const queryKey = requestedKey ?? transportationSummaryKeys.byDate(date);
+      await queryClient.cancelQueries({ queryKey });
+      const previous = queryClient.getQueryData(queryKey);
+      queryClient.setQueryData(queryKey, (current) => {
+        if (!Array.isArray(current)) return current;
+        return current.map((row) => (row.id === id ? { ...row, ...data } : row));
+      });
+      return { previous, queryKey };
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.queryKey) {
+        queryClient.setQueryData(context.queryKey, context.previous);
+      }
+    },
+    onSuccess: (result, { date, queryKey: requestedKey }) => {
+      if (!result?.id) return;
+      const queryKey = requestedKey ?? transportationSummaryKeys.byDate(date);
+      queryClient.setQueryData(queryKey, (current) => {
+        if (!Array.isArray(current)) return current;
+        return current.map((row) => (row.id === result.id ? { ...row, ...result } : row));
       });
     },
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: transportationSummaryKeys.all,
+      }),
   });
 }

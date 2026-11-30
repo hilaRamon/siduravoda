@@ -27,6 +27,7 @@ import workplacesRouter from "./routes/workplaces.js";
 import transportationSummariesRouter from "./routes/transportationSummaries.js";
 import { ensureAdminUser } from "./lib/bootstrap.js";
 import { migrateAssignmentWorkNumber } from "./lib/migrateAssignmentWorkNumber.js";
+import { migrateTransportationSummaryIndex } from "./lib/migrateTransportationSummaryIndex.js";
 import { migrateWorkplaceLogisticsUnique } from "./lib/migrateWorkplaceLogisticsUnique.js";
 import { migrateLegacyUserRoles } from "./lib/migrateUserRoles.js";
 import { ensurePermissionRulesSeeded } from "./services/permissionRuleService.js";
@@ -111,6 +112,7 @@ async function start() {
   await mongoose.connect(mongoUri);
   await migrateAssignmentWorkNumber();
   await migrateWorkplaceLogisticsUnique();
+  await migrateTransportationSummaryIndex();
   await ensurePermissionRulesSeeded();
   await migrateLegacyUserRoles();
   await ensureAdminUser();

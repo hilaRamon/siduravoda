@@ -3,6 +3,13 @@ import { Clock, ChevronDown, ChevronUp } from "lucide-react";
 import VehicleSlot from "./VehicleSlot";
 import PieceworkFields from "./PieceworkFields";
 import { Switch } from "@/components/ui/switch";
+import { defaultExitTime } from "@/lib/scheduleTimes";
+import { confirmAlert } from "@/components/AppAlert";
+import {
+  needsTransportationAmountConfirm,
+  transportationAmountMessage,
+  transportationUseCount,
+} from "@/lib/transportationUse";
 import { useVehicles } from "@/queries/vehicleQueries";
 
 export default function WorkplaceLogisticsCard({
@@ -13,6 +20,7 @@ export default function WorkplaceLogisticsCard({
   requestedVolunteers,
   logistics,
   allLogistics,
+  summaryRows = [],
   onSave,
   saving = false,
 }) {
@@ -38,7 +46,10 @@ export default function WorkplaceLogisticsCard({
   );
 
   const availableVehicles = vehicles.filter(
-    (v) => !allTakenVehicleIds.has(v.id) || selectedVehicleIds.includes(v.id),
+    (v) =>
+      v.is_transportation === true ||
+      !allTakenVehicleIds.has(v.id) ||
+      selectedVehicleIds.includes(v.id),
   );
 
   const getOtherIds = (slotIndex) =>
@@ -51,19 +62,45 @@ export default function WorkplaceLogisticsCard({
   const vehicleNameById = (vehicleId) =>
     vehicles.find((vehicle) => vehicle.id === vehicleId)?.name;
 
-  const handleVehicleSelect = (vehicleId, _vehicleName, slotIndex) => {
-    const newData = { ...localData };
-    if (slotIndex === 1) newData.vehicle_id = vehicleId || null;
-    else if (slotIndex === 2) newData.vehicle_id_2 = vehicleId || null;
-    else if (slotIndex === 3) newData.vehicle_id_3 = vehicleId || null;
+  const handleVehicleSelect = async (vehicleId, _vehicleName, slotIndex) => {
+    const slotKey =
+      slotIndex === 1 ? "vehicle_id" : slotIndex === 2 ? "vehicle_id_2" : "vehicle_id_3";
+    const nextId = vehicleId || null;
+    if ((localData[slotKey] || null) === nextId) return;
+    const vehicle = vehicles.find((item) => item.id === nextId);
+    if (vehicle) {
+      const currentCard = {
+        workplace_id: workplaceId,
+        vehicle_id: localData.vehicle_id,
+        vehicle_id_2: localData.vehicle_id_2,
+        vehicle_id_3: localData.vehicle_id_3,
+      };
+      const countBefore = transportationUseCount({
+        vehicleId: nextId,
+        logisticsRows: [
+          ...allLogistics.filter((row) => row.workplace_id !== workplaceId),
+          currentCard,
+        ],
+        summaryRows,
+      });
+      if (needsTransportationAmountConfirm(vehicle, countBefore)) {
+        const confirmed = await confirmAlert(
+          transportationAmountMessage(vehicle, countBefore),
+        );
+        if (!confirmed) return;
+      }
+    }
+    const newData = { ...localData, [slotKey]: nextId };
     setLocalData(newData);
     onSave(workplaceId, newData);
   };
 
-  const [timeInput, setTimeInput] = useState(localData.exit_time || "06:35");
+  const [timeInput, setTimeInput] = useState(
+    localData.exit_time || defaultExitTime(date),
+  );
   useEffect(() => {
-    setTimeInput(localData.exit_time || "06:35");
-  }, [localData.exit_time]);
+    setTimeInput(localData.exit_time || defaultExitTime(date));
+  }, [localData.exit_time, date]);
 
   const persist = (patch) => {
     const newData = { ...localData, ...patch };

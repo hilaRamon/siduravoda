@@ -115,6 +115,7 @@ function buildWorkbookFiles(data, exportDateStr) {
       "לוחית רישוי": v.license_plate || "",
       ביטוח: v.insurance || "",
       "רכב הסעה": v.is_transportation === true ? "כן" : "לא",
+      כמות: v.is_transportation === true ? v.amount ?? "" : "",
     })),
   );
   const wbVehicles = XLSX.utils.book_new();
@@ -154,6 +155,9 @@ function buildWorkbookFiles(data, exportDateStr) {
       יעד: row.destination || "",
       "שעת יציאה": row.departure_time || "",
       "שעת חזרה": row.return_time || "",
+      תחום: row.domain || "",
+      הערות: row.notes || "",
+      "הוזמן מ": row.invited_from || "",
       מקור: row.source === "manual" ? "ידני" : "לוגיסטיקה",
     })),
   );

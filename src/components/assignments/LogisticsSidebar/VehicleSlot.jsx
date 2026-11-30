@@ -16,7 +16,9 @@ export default function VehicleSlot({ slotIndex, vehicleId, vehicleName, availab
         <Truck size={11} /> רכב {slotIndex}
       </label>
       <SearchableSelect
-        items={availableVehicles.filter((v) => !otherIds.includes(v.id))}
+        items={availableVehicles.filter(
+          (v) => v.is_transportation === true || !otherIds.includes(v.id),
+        )}
         value={vehicleId || ''}
         onValueChange={handleSelect}
         getValue={(v) => v.id}

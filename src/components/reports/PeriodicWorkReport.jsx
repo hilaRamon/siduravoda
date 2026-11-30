@@ -1,12 +1,6 @@
 import { useMemo, useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { MONTHS, MonthPicker, monthDateRange } from "@/components/datePickers";
 import {
   Command,
   CommandEmpty,
@@ -69,40 +63,12 @@ function displayValue(value) {
   return value;
 }
 
-const MONTHS = [
-  { value: "01", label: "ינואר" },
-  { value: "02", label: "פברואר" },
-  { value: "03", label: "מרץ" },
-  { value: "04", label: "אפריל" },
-  { value: "05", label: "מאי" },
-  { value: "06", label: "יוני" },
-  { value: "07", label: "יולי" },
-  { value: "08", label: "אוגוסט" },
-  { value: "09", label: "ספטמבר" },
-  { value: "10", label: "אוקטובר" },
-  { value: "11", label: "נובמבר" },
-  { value: "12", label: "דצמבר" },
-];
-
-const YEARS = ["2026", "2025"];
-
 function previousMonthDefaults() {
   const prev = subMonths(new Date(), 1);
   return {
     month: format(prev, "MM"),
     year: format(prev, "yyyy"),
   };
-}
-
-/**
- * @param {string} year
- * @param {string} month
- */
-function monthDateRange(year, month) {
-  const startDate = `${year}-${month}-01`;
-  const lastDay = new Date(Number(year), Number(month), 0).getDate();
-  const endDate = `${year}-${month}-${String(lastDay).padStart(2, "0")}`;
-  return { startDate, endDate };
 }
 
 /**
@@ -341,40 +307,12 @@ export default function PeriodicWorkReport() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-3 items-end">
-        <div>
-          <label className="text-xs text-muted-foreground block mb-1">
-            חודש
-          </label>
-          <Select value={month} onValueChange={setMonth}>
-            <SelectTrigger className="w-32 h-9 text-sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {MONTHS.map((m) => (
-                <SelectItem key={m.value} value={m.value}>
-                  {m.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <label className="text-xs text-muted-foreground block mb-1">
-            שנה
-          </label>
-          <Select value={year} onValueChange={setYear}>
-            <SelectTrigger className="w-24 h-9 text-sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {YEARS.map((y) => (
-                <SelectItem key={y} value={y}>
-                  {y}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <MonthPicker
+          month={month}
+          year={year}
+          onMonthChange={setMonth}
+          onYearChange={setYear}
+        />
         <div>
           <label className="text-xs text-muted-foreground block mb-1">
             משק (ניתן לבחור מרובים)
