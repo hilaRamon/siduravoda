@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { format } from "date-fns";
-import { ChevronsUpDown, FileSpreadsheet, Loader2, Plus, UserPlus } from "lucide-react";
+import { domToBlob } from "modern-screenshot";
+import { Camera, Check, ChevronsUpDown, FileSpreadsheet, Loader2, Plus, UserPlus } from "lucide-react";
 import { confirmAlert } from "@/components/AppAlert";
 import { DailyDateNav, MonthPicker, PeriodPicker, monthDateRange } from "@/components/datePickers";
 import {
@@ -273,7 +274,7 @@ function SummaryRideRow({ row, saveCell, cellSaving, showInvitedFrom, showOtherI
         </td>
       ) : null}
       {showOtherIcon ? (
-        <td className="w-8 px-1 py-2 text-center">
+        <td className="w-8 px-1 py-2 text-center" data-screenshot-hide>
           <OtherInviterControl
             row={row}
             saving={cellSaving(row, "invited_from")}
@@ -285,11 +286,107 @@ function SummaryRideRow({ row, saveCell, cellSaving, showInvitedFrom, showOtherI
   );
 }
 
-function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIcon, showDate, saveCell, cellSaving, resetKey, resetRowId }) {
+const COPY_IMAGE_ERROR = "לא ניתן להעתיק את התמונה";
+
+function includeInTableImage(node) {
+  return !(node instanceof Element && node.hasAttribute("data-screenshot-hide"));
+}
+
+function tableImageBlob(element) {
+  return domToBlob(element, {
+    scale: 2,
+    backgroundColor: "#ffffff",
+    type: "image/png",
+    filter: includeInTableImage,
+  }).then((blob) => {
+    if (!blob) throw new Error(COPY_IMAGE_ERROR);
+    return blob;
+  });
+}
+
+const COPY_SUCCESS = "הטבלה הועתקה בהצלחה";
+
+function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIcon, showDate, showCopyButton = false, saveCell, cellSaving, resetKey, resetRowId }) {
+  const captureRef = useRef(null);
+  const resetTimer = useRef(0);
+  const [copyState, setCopyState] = useState("idle");
+  const [copyError, setCopyError] = useState("");
   const columnCount =
     SUMMARY_HEADERS.length + (showDate ? 1 : 0) + (showInvitedFrom || showOtherIcon ? 1 : 0);
+  const canCopy = showCopyButton && !isLoading && rows.length > 0;
+
+  useEffect(() => () => window.clearTimeout(resetTimer.current), []);
+
+  const handleCopyImage = () => {
+    const element = captureRef.current;
+    if (!element || copyState === "copying") return;
+    window.clearTimeout(resetTimer.current);
+    if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
+      setCopyState("error");
+      setCopyError(COPY_IMAGE_ERROR);
+      return;
+    }
+    setCopyState("copying");
+    setCopyError("");
+    window.focus();
+    const blobPromise = tableImageBlob(element);
+    let writePromise;
+    try {
+      writePromise = navigator.clipboard.write([
+        new ClipboardItem({ "image/png": blobPromise }),
+      ]);
+    } catch {
+      setCopyState("error");
+      setCopyError(COPY_IMAGE_ERROR);
+      return;
+    }
+    writePromise
+      .then(() => {
+        setCopyState("copied");
+        window.clearTimeout(resetTimer.current);
+        resetTimer.current = window.setTimeout(() => setCopyState("idle"), 4000);
+      })
+      .catch(() => {
+        setCopyState("error");
+        setCopyError(COPY_IMAGE_ERROR);
+      });
+  };
+
   return (
-    <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
+    <div className="space-y-1">
+      {canCopy ? (
+        <div className="flex items-center justify-end gap-2">
+          {copyState === "copied" ? (
+            <p
+              role="status"
+              className="rounded-md border bg-background px-2.5 py-1 text-xs text-foreground shadow-md"
+            >
+              {COPY_SUCCESS}
+            </p>
+          ) : null}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label="העתק תמונת טבלה"
+                disabled={copyState === "copying"}
+                onClick={handleCopyImage}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+              >
+                {copyState === "copying" ? (
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                ) : copyState === "copied" ? (
+                  <Check size={14} aria-hidden="true" />
+                ) : (
+                  <Camera size={14} aria-hidden="true" />
+                )}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>העתק תמונת טבלה</TooltipContent>
+          </Tooltip>
+        </div>
+      ) : null}
+      <div ref={captureRef} dir="rtl" className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
       <table className="w-full text-sm">
         <thead className="bg-secondary/60 border-b border-border">
           <tr>
@@ -298,7 +395,7 @@ function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIc
               <th key={label} className={headerClass}>{label}</th>
             ))}
             {showInvitedFrom ? <th className={headerClass}>הוזמן מ</th> : null}
-            {showOtherIcon ? <th className="w-8 p-0" /> : null}
+            {showOtherIcon ? <th className="w-8 p-0" data-screenshot-hide /> : null}
           </tr>
         </thead>
         <tbody>
@@ -329,6 +426,8 @@ function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIc
           )}
         </tbody>
       </table>
+      </div>
+      {copyError ? <p className="text-sm text-destructive">{copyError}</p> : null}
     </div>
   );
 }
@@ -784,6 +883,7 @@ export default function TransportationSummary() {
             }
             showDate={mode !== "day"}
             showOtherIcon
+            showCopyButton
             saveCell={saveCell}
             cellSaving={cellSaving}
             resetKey={resetKey}
