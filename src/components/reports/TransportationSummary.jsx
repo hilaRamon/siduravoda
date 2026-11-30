@@ -117,7 +117,7 @@ function emptyAddForm(date) {
     destination: "",
     departureTime: defaultExitTime(date),
     returnTime: defaultReturnTime(date),
-    domain: "",
+    domain: "עבודה",
     notes: "",
   };
 }

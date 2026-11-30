@@ -12,7 +12,8 @@ import {
 
 describe("domain and notes", () => {
   it("keeps an empty value and the four domains", () => {
-    assert.equal(normalizeDomain(null), "");
+    assert.equal(normalizeDomain(null), "עבודה");
+    assert.equal(normalizeDomain(""), "");
     assert.equal(normalizeDomain("  "), "");
     assert.equal(normalizeDomain("עבודה"), "עבודה");
     assert.equal(normalizeDomain(' סופ"ש '), 'סופ"ש');
@@ -53,7 +54,7 @@ describe("planLogisticsInsert", () => {
     assert.equal(plan.values.departure_time, "07:10");
     assert.equal(plan.values.assembly, "טצ");
     assert.equal(plan.values.return_time, "11:45");
-    assert.equal(plan.values.domain, undefined);
+    assert.equal(plan.values.domain, "עבודה");
     assert.equal(plan.values.notes, undefined);
   });
 
@@ -251,7 +252,7 @@ describe("planManualInsert", () => {
     assert.equal(plan.values.departure_time, "08:00");
     assert.equal(plan.values.assembly, "טצ");
     assert.equal(plan.values.return_time, "11:45");
-    assert.equal(plan.values.domain, "");
+    assert.equal(plan.values.domain, "עבודה");
     assert.equal(plan.values.notes, "");
   });
 

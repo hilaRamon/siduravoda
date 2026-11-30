@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { defaultReturnTime } from "../lib/scheduleTimes.js";
-import { DOMAIN_VALUES, isClockTime, rideHasClockTime } from "../lib/transportationSummary.js";
+import { DEFAULT_DOMAIN, DOMAIN_VALUES, isClockTime, rideHasClockTime } from "../lib/transportationSummary.js";
 import { baseSchemaOptions } from "./schemaOptions.js";
 
 const TIME_REQUIRED = "יש לבחור שעת יציאה או שעת חזרה";
@@ -37,7 +37,7 @@ const transportationSummarySchema = new mongoose.Schema(
     domain: {
       type: String,
       enum: ["", ...DOMAIN_VALUES],
-      default: "",
+      default: DEFAULT_DOMAIN,
       trim: true,
     },
     notes: { type: String, default: "", trim: true },
