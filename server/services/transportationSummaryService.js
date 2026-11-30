@@ -6,6 +6,7 @@ import {
   isSummaryRowVisible,
   isTransportationVehicle,
   normalizeDomain,
+  normalizeInvitedFrom,
   normalizeNotes,
   normalizeRideTime,
   planLogisticsInsert,
@@ -238,6 +239,7 @@ export async function createManualTransportationSummary(body = {}) {
     returnTime,
     domain: assertDomain(body.domain),
     notes: normalizeNotes(body.notes),
+    invitedFrom: body.invited_from,
   });
   if (plan.action === "reject") {
     throw new TransportationSummaryError(MESSAGES[plan.reason] || plan.reason);
@@ -267,6 +269,9 @@ export async function updateTransportationSummary(id, body = {}) {
   }
   if (body.notes !== undefined) {
     patch.notes = normalizeNotes(body.notes);
+  }
+  if (body.invited_from !== undefined) {
+    patch.invited_from = normalizeInvitedFrom(body.invited_from);
   }
   const touchesDeparture = body.departure_time !== undefined;
   const touchesReturn = body.return_time !== undefined;

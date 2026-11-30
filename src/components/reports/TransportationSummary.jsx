@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
-import { ChevronsUpDown, Loader2, Plus } from "lucide-react";
+import { ChevronsUpDown, Loader2, Plus, UserPlus } from "lucide-react";
 import { confirmAlert } from "@/components/AppAlert";
 import DailyDateNav from "@/components/DailyDateNav";
 import {
@@ -17,6 +17,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useVehicles } from "@/queries/vehicleQueries";
 import { useWorkplaceLogisticsByDate } from "@/queries/workplaceLogisticsQueries";
 import {
@@ -25,6 +32,7 @@ import {
   useUpdateTransportationSummary,
 } from "@/queries/transportationSummaryQueries";
 import { defaultExitTime, defaultReturnTime } from "@/lib/scheduleTimes";
+import { DEFAULT_INVITED_FROM, normalizeInvitedFrom } from "@/lib/invitedFrom";
 
 const cellClass =
   "w-full h-8 appearance-none rounded-md border border-transparent bg-transparent px-2 text-sm transition-colors hover:bg-muted/40 focus:border-border focus:bg-muted focus:outline-none hover:focus:border-border hover:focus:bg-muted data-[state=open]:border-border data-[state=open]:bg-muted hover:data-[state=open]:border-border hover:data-[state=open]:bg-muted";
@@ -119,6 +127,175 @@ function EditableCell({ saving, children }) {
   );
 }
 
+const headerClass = "px-3 py-3 text-right font-semibold text-muted-foreground text-xs";
+const SUMMARY_HEADERS = ["סוג רכב", "התייצבות", "יעד", "שעת יציאה", "שעת חזרה", "תחום", "הערות"];
+
+function SummaryRideRow({ row, saveCell, cellSaving, showInvitedFrom, showOtherIcon }) {
+  return (
+    <tr className="border-t border-border">
+      <td className="px-3 py-2 font-medium">{row.vehicle_name}</td>
+      <td className="px-3 py-2">
+        <EditableCell saving={cellSaving(row, "assembly")}>
+          <input
+            defaultValue={row.assembly || ""}
+            disabled={cellSaving(row, "assembly")}
+            onBlur={(event) => {
+              if (event.target.value !== (row.assembly || "")) {
+                saveCell(row, "assembly", { assembly: event.target.value });
+              }
+            }}
+            className={cellClass}
+          />
+        </EditableCell>
+      </td>
+      <td className="px-3 py-2">
+        <EditableCell saving={cellSaving(row, "destination")}>
+          <input
+            defaultValue={row.destination || ""}
+            disabled={cellSaving(row, "destination")}
+            onBlur={(event) => {
+              if (event.target.value !== (row.destination || "")) {
+                saveCell(row, "destination", { destination: event.target.value });
+              }
+            }}
+            className={cellClass}
+          />
+        </EditableCell>
+      </td>
+      <td className="px-3 py-2">
+        <EditableCell saving={cellSaving(row, "departure_time")}>
+          <RideTimeField
+            value={row.departure_time}
+            otherValue={row.return_time}
+            disabled={cellSaving(row, "departure_time")}
+            onChange={(next) => {
+              if (next !== (row.departure_time || null)) {
+                saveCell(row, "departure_time", { departure_time: next });
+              }
+            }}
+            triggerClassName={cellClass}
+          />
+        </EditableCell>
+      </td>
+      <td className="px-3 py-2">
+        <EditableCell saving={cellSaving(row, "return_time")}>
+          <RideTimeField
+            value={row.return_time}
+            otherValue={row.departure_time}
+            disabled={cellSaving(row, "return_time")}
+            onChange={(next) => {
+              if (next !== (row.return_time || null)) {
+                saveCell(row, "return_time", { return_time: next });
+              }
+            }}
+            triggerClassName={cellClass}
+          />
+        </EditableCell>
+      </td>
+      <td className="px-3 py-2">
+        <EditableCell saving={cellSaving(row, "domain")}>
+          <DomainField
+            value={row.domain}
+            disabled={cellSaving(row, "domain")}
+            onChange={(next) => {
+              if (next !== (row.domain || "")) {
+                saveCell(row, "domain", { domain: next });
+              }
+            }}
+            className={cellClass}
+          />
+        </EditableCell>
+      </td>
+      <td className="px-3 py-2">
+        <EditableCell saving={cellSaving(row, "notes")}>
+          <input
+            defaultValue={row.notes || ""}
+            disabled={cellSaving(row, "notes")}
+            onBlur={(event) => {
+              if (event.target.value !== (row.notes || "")) {
+                saveCell(row, "notes", { notes: event.target.value });
+              }
+            }}
+            className={cellClass}
+          />
+        </EditableCell>
+      </td>
+      {showInvitedFrom ? (
+        <td className="px-3 py-2">
+          <EditableCell saving={cellSaving(row, "invited_from")}>
+            <input
+              defaultValue={row.invited_from || ""}
+              disabled={cellSaving(row, "invited_from")}
+              aria-label="הוזמן מ"
+              onBlur={(event) => {
+                const next = normalizeInvitedFrom(event.target.value);
+                if (next !== (row.invited_from || "")) {
+                  saveCell(row, "invited_from", { invited_from: next });
+                }
+              }}
+              className={cellClass}
+            />
+          </EditableCell>
+        </td>
+      ) : null}
+      {showOtherIcon ? (
+        <td className="w-8 px-1 py-2 text-center">
+          <OtherInviterControl
+            row={row}
+            saving={cellSaving(row, "invited_from")}
+            onSave={(name) => saveCell(row, "invited_from", { invited_from: name })}
+          />
+        </td>
+      ) : null}
+    </tr>
+  );
+}
+
+function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIcon, saveCell, cellSaving, resetKey, resetRowId }) {
+  const columnCount = SUMMARY_HEADERS.length + (showInvitedFrom || showOtherIcon ? 1 : 0);
+  return (
+    <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
+      <table className="w-full text-sm">
+        <thead className="bg-secondary/60 border-b border-border">
+          <tr>
+            {SUMMARY_HEADERS.map((label) => (
+              <th key={label} className={headerClass}>{label}</th>
+            ))}
+            {showInvitedFrom ? <th className={headerClass}>הוזמן מ</th> : null}
+            {showOtherIcon ? <th className="w-8 p-0" /> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {isLoading ? (
+            <tr>
+              <td colSpan={columnCount} className="text-center py-10 text-muted-foreground">
+                טוען...
+              </td>
+            </tr>
+          ) : rows.length === 0 && emptyText ? (
+            <tr>
+              <td colSpan={columnCount} className="text-center py-10 text-muted-foreground">
+                {emptyText}
+              </td>
+            </tr>
+          ) : (
+            rows.map((row) => (
+              <SummaryRideRow
+                key={`${row.id}-${row.destination || ""}-${row.departure_time || ""}-${resetRowId === row.id ? resetKey : 0}`}
+                row={row}
+                saveCell={saveCell}
+                cellSaving={cellSaving}
+                showInvitedFrom={showInvitedFrom}
+                showOtherIcon={showOtherIcon}
+              />
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function emptyAddForm(date) {
   return {
     vehicleId: "",
@@ -128,7 +305,80 @@ function emptyAddForm(date) {
     returnTime: defaultReturnTime(date),
     domain: "עבודה",
     notes: "",
+    invitedFrom: DEFAULT_INVITED_FROM,
   };
+}
+
+function OtherInviterControl({ row, saving, onSave }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(DEFAULT_INVITED_FROM);
+  const committed = useRef(false);
+
+  const commit = () => {
+    if (committed.current) return;
+    committed.current = true;
+    setOpen(false);
+    const next = normalizeInvitedFrom(draft);
+    if (next !== (row.invited_from || "")) onSave(next);
+  };
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) {
+          committed.current = false;
+          setDraft(row.invited_from || DEFAULT_INVITED_FROM);
+          setOpen(true);
+          return;
+        }
+        commit();
+      }}
+    >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              data-inviter-trigger
+              aria-label="הסעה מקבלן אחר"
+              disabled={saving}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+            >
+              {saving ? (
+                <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <UserPlus size={14} aria-hidden="true" />
+              )}
+            </button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>הסעה מקבלן אחר</TooltipContent>
+      </Tooltip>
+      <PopoverContent className="w-52 p-3" align="end" dir="rtl">
+        <p className="text-xs font-medium text-muted-foreground mb-1">הוזמן מ</p>
+        <input
+          autoFocus
+          value={draft}
+          disabled={saving}
+          aria-label="הוזמן מ"
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={(event) => {
+            const nextFocus = event.relatedTarget;
+            if (nextFocus instanceof Element && nextFocus.closest("[data-inviter-trigger]")) return;
+            commit();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              event.currentTarget.blur();
+            }
+          }}
+          className={formTimeClass}
+        />
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 export default function TransportationSummary() {
@@ -152,6 +402,8 @@ export default function TransportationSummary() {
     () => vehicles.filter((vehicle) => vehicle.is_transportation === true),
     [vehicles],
   );
+  const usualRows = rows.filter((row) => !normalizeInvitedFrom(row.invited_from));
+  const otherRows = rows.filter((row) => normalizeInvitedFrom(row.invited_from));
 
   const saveCell = async (row, field, patch) => {
     const key = `${row.id}:${field}`;
@@ -208,6 +460,7 @@ export default function TransportationSummary() {
         return_time: addForm.returnTime || null,
         domain: addForm.domain,
         notes: addForm.notes,
+        invited_from: addForm.invitedFrom,
       });
       setAddOpen(false);
       setAddForm(emptyAddForm(date));
@@ -313,6 +566,15 @@ export default function TransportationSummary() {
                 }
               />
             </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">הוזמן מ</label>
+              <Input
+                value={addForm.invitedFrom}
+                onChange={(event) =>
+                  setAddForm((form) => ({ ...form, invitedFrom: event.target.value }))
+                }
+              />
+            </div>
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
             <div className="flex gap-2 justify-end pt-1">
               <Button variant="outline" onClick={() => setAddOpen(false)}>
@@ -327,131 +589,31 @@ export default function TransportationSummary() {
         </DialogContent>
       </Dialog>
 
-      <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
-        <table className="w-full text-sm">
-          <thead className="bg-secondary/60 border-b border-border">
-            <tr>
-              <th className="px-3 py-3 text-right font-semibold text-muted-foreground text-xs">סוג רכב</th>
-              <th className="px-3 py-3 text-right font-semibold text-muted-foreground text-xs">התייצבות</th>
-              <th className="px-3 py-3 text-right font-semibold text-muted-foreground text-xs">יעד</th>
-              <th className="px-3 py-3 text-right font-semibold text-muted-foreground text-xs">שעת יציאה</th>
-              <th className="px-3 py-3 text-right font-semibold text-muted-foreground text-xs">שעת חזרה</th>
-              <th className="px-3 py-3 text-right font-semibold text-muted-foreground text-xs">תחום</th>
-              <th className="px-3 py-3 text-right font-semibold text-muted-foreground text-xs">הערות</th>
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading ? (
-              <tr>
-                <td colSpan={7} className="text-center py-10 text-muted-foreground">
-                  טוען...
-                </td>
-              </tr>
-            ) : rows.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="text-center py-10 text-muted-foreground">
-                  אין הסעות ליום זה
-                </td>
-              </tr>
-            ) : (
-              rows.map((row) => (
-                <tr
-                  key={`${row.id}-${row.destination || ""}-${row.departure_time || ""}-${resetRowId === row.id ? resetKey : 0}`}
-                  className="border-t border-border"
-                >
-                  <td className="px-3 py-2 font-medium">{row.vehicle_name}</td>
-                  <td className="px-3 py-2">
-                    <EditableCell saving={cellSaving(row, "assembly")}>
-                      <input
-                        defaultValue={row.assembly || ""}
-                        disabled={cellSaving(row, "assembly")}
-                        onBlur={(event) => {
-                          if (event.target.value !== (row.assembly || "")) {
-                            saveCell(row, "assembly", { assembly: event.target.value });
-                          }
-                        }}
-                        className={cellClass}
-                      />
-                    </EditableCell>
-                  </td>
-                  <td className="px-3 py-2">
-                    <EditableCell saving={cellSaving(row, "destination")}>
-                      <input
-                        defaultValue={row.destination || ""}
-                        disabled={cellSaving(row, "destination")}
-                        onBlur={(event) => {
-                          if (event.target.value !== (row.destination || "")) {
-                            saveCell(row, "destination", { destination: event.target.value });
-                          }
-                        }}
-                        className={cellClass}
-                      />
-                    </EditableCell>
-                  </td>
-                  <td className="px-3 py-2">
-                    <EditableCell saving={cellSaving(row, "departure_time")}>
-                      <RideTimeField
-                        value={row.departure_time}
-                        otherValue={row.return_time}
-                        disabled={cellSaving(row, "departure_time")}
-                        onChange={(next) => {
-                          if (next !== (row.departure_time || null)) {
-                            saveCell(row, "departure_time", { departure_time: next });
-                          }
-                        }}
-                        triggerClassName={cellClass}
-                      />
-                    </EditableCell>
-                  </td>
-                  <td className="px-3 py-2">
-                    <EditableCell saving={cellSaving(row, "return_time")}>
-                      <RideTimeField
-                        value={row.return_time}
-                        otherValue={row.departure_time}
-                        disabled={cellSaving(row, "return_time")}
-                        onChange={(next) => {
-                          if (next !== (row.return_time || null)) {
-                            saveCell(row, "return_time", { return_time: next });
-                          }
-                        }}
-                        triggerClassName={cellClass}
-                      />
-                    </EditableCell>
-                  </td>
-                  <td className="px-3 py-2">
-                    <EditableCell saving={cellSaving(row, "domain")}>
-                      <DomainField
-                        value={row.domain}
-                        disabled={cellSaving(row, "domain")}
-                        onChange={(next) => {
-                          if (next !== (row.domain || "")) {
-                            saveCell(row, "domain", { domain: next });
-                          }
-                        }}
-                        className={cellClass}
-                      />
-                    </EditableCell>
-                  </td>
-                  <td className="px-3 py-2">
-                    <EditableCell saving={cellSaving(row, "notes")}>
-                      <input
-                        defaultValue={row.notes || ""}
-                        disabled={cellSaving(row, "notes")}
-                        onBlur={(event) => {
-                          if (event.target.value !== (row.notes || "")) {
-                            saveCell(row, "notes", { notes: event.target.value });
-                          }
-                        }}
-                        className={cellClass}
-                      />
-                    </EditableCell>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+      <TooltipProvider delayDuration={300}>
+        <SummaryTable
+          rows={usualRows}
+          isLoading={isLoading}
+          emptyText={otherRows.length === 0 ? "אין הסעות ליום זה" : ""}
+          showOtherIcon
+          saveCell={saveCell}
+          cellSaving={cellSaving}
+          resetKey={resetKey}
+          resetRowId={resetRowId}
+        />
+        {otherRows.length > 0 ? (
+          <div className="space-y-2">
+            <h2 className="text-sm font-semibold">הסעות מקבלנים אחרים</h2>
+            <SummaryTable
+              rows={otherRows}
+              showInvitedFrom
+              saveCell={saveCell}
+              cellSaving={cellSaving}
+              resetKey={resetKey}
+              resetRowId={resetRowId}
+            />
+          </div>
+        ) : null}
+      </TooltipProvider>
     </div>
   );
 }

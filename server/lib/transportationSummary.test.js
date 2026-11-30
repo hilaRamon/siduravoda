@@ -9,6 +9,7 @@ import {
   isSummaryRowVisible,
   isTransportationVehicle,
   normalizeDomain,
+  normalizeInvitedFrom,
   normalizeNotes,
   planLogisticsInsert,
   planManualInsert,
@@ -64,6 +65,19 @@ describe("domain and notes", () => {
   });
 });
 
+describe("invited from", () => {
+  it("stores nothing for a blank name or the usual person", () => {
+    assert.equal(normalizeInvitedFrom(null), "");
+    assert.equal(normalizeInvitedFrom("   "), "");
+    assert.equal(normalizeInvitedFrom("קבלן קבוע", "קבלן קבוע"), "");
+    assert.equal(normalizeInvitedFrom("  קבלן קבוע  ", "קבלן קבוע"), "");
+  });
+
+  it("keeps a different name, trimmed", () => {
+    assert.equal(normalizeInvitedFrom("  קבלן אחר  ", "קבלן קבוע"), "קבלן אחר");
+  });
+});
+
 describe("isTransportationVehicle", () => {
   it("is true only when the flag is saved as true", () => {
     assert.equal(isTransportationVehicle({ is_transportation: true }), true);
@@ -96,6 +110,7 @@ describe("planLogisticsInsert", () => {
     assert.equal(plan.values.return_time, "11:45");
     assert.equal(plan.values.domain, "עבודה");
     assert.equal(plan.values.notes, undefined);
+    assert.equal(plan.values.invited_from, "");
   });
 
   it("uses 06:35 when logistics has no exit time", () => {
@@ -152,6 +167,31 @@ describe("planLogisticsInsert", () => {
           slot: "vehicle_id",
           destination: "לול הנגב",
           departure_time: "07:10",
+        },
+      ],
+    });
+    assert.deepEqual(plan, {
+      action: "update",
+      id: "row-1",
+      values: { departure_time: "08:20" },
+    });
+  });
+
+  it("leaves the inviter unchanged when logistics changes the hour", () => {
+    const plan = planLogisticsInsert({
+      ...base,
+      exitTime: "08:20",
+      existingRows: [
+        {
+          id: "row-1",
+          date: "2026-11-26",
+          vehicle_id: "bus-1",
+          source: "logistics",
+          logistics_id: "log-1",
+          slot: "vehicle_id",
+          destination: "לול הנגב",
+          departure_time: "07:10",
+          invited_from: "קבלן אחר",
         },
       ],
     });
@@ -327,6 +367,7 @@ describe("planManualInsert", () => {
     assert.equal(plan.values.return_time, "11:45");
     assert.equal(plan.values.domain, "עבודה");
     assert.equal(plan.values.notes, "");
+    assert.equal(plan.values.invited_from, "");
   });
 
   it("uses 12:00 when the day is not Thursday and no return time is sent", () => {
@@ -360,6 +401,19 @@ describe("planManualInsert", () => {
     assert.equal(plan.values.return_time, "13:30");
     assert.equal(plan.values.domain, 'סופ"ש');
     assert.equal(plan.values.notes, "להביא מים");
+    assert.equal(plan.values.invited_from, "");
+  });
+
+  it("stores another inviter, trimmed", () => {
+    const plan = planManualInsert({
+      date: "2026-11-26",
+      vehicleId: "bus-1",
+      departureTime: "09:15",
+      isTransportation: true,
+      invitedFrom: "  קבלן אחר  ",
+      existingRows: [],
+    });
+    assert.equal(plan.values.invited_from, "קבלן אחר");
   });
 
   it("inserts a second row at the same hour", () => {

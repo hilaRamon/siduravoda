@@ -3,6 +3,8 @@ import { defaultExitTime, defaultReturnTime } from "./scheduleTimes.js";
 export const DEFAULT_ASSEMBLY = "טצ";
 export const DEFAULT_DOMAIN = "עבודה";
 export const DOMAIN_VALUES = [DEFAULT_DOMAIN, 'סופ"ש', "חברתי", "מחזורי"];
+// Usual inviter. Empty until the name is set. Keep in sync with src/lib/invitedFrom.js.
+export const DEFAULT_INVITED_FROM = "";
 const TIME_RE = /^\d{2}:\d{2}$/;
 
 export function normalizeDomain(value) {
@@ -15,6 +17,13 @@ export function normalizeDomain(value) {
 export function normalizeNotes(value) {
   if (value == null) return "";
   return String(value).trim();
+}
+
+export function normalizeInvitedFrom(value, defaultName = DEFAULT_INVITED_FROM) {
+  const name = value == null ? "" : String(value).trim();
+  const usual = defaultName == null ? "" : String(defaultName).trim();
+  if (!name || name === usual) return "";
+  return name;
 }
 
 export function normalizeRideTime(value) {
@@ -109,6 +118,7 @@ export function planLogisticsInsert({
       departure_time: departureTime,
       return_time: defaultReturnTime(date),
       domain: DEFAULT_DOMAIN,
+      invited_from: "",
     },
   };
 }
@@ -123,6 +133,7 @@ export function planManualInsert({
   returnTime,
   domain = DEFAULT_DOMAIN,
   notes = "",
+  invitedFrom,
 }) {
   if (!isTransportation) {
     return { action: "reject", reason: "not-transportation" };
@@ -151,6 +162,7 @@ export function planManualInsert({
       return_time: returnValue,
       domain: domain == null ? DEFAULT_DOMAIN : String(domain),
       notes: notes == null ? "" : String(notes),
+      invited_from: normalizeInvitedFrom(invitedFrom),
     },
   };
 }

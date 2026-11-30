@@ -41,6 +41,7 @@ const transportationSummarySchema = new mongoose.Schema(
       trim: true,
     },
     notes: { type: String, default: "", trim: true },
+    invited_from: { type: String, default: "", trim: true },
     logistics_id: { type: String, trim: true },
     slot: {
       type: String,

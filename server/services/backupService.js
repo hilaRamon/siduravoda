@@ -157,6 +157,7 @@ function buildWorkbookFiles(data, exportDateStr) {
       "שעת חזרה": row.return_time || "",
       תחום: row.domain || "",
       הערות: row.notes || "",
+      "הוזמן מ": row.invited_from || "",
       מקור: row.source === "manual" ? "ידני" : "לוגיסטיקה",
     })),
   );
