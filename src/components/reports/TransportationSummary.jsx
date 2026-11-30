@@ -18,22 +18,27 @@ import {
   useTransportationSummaries,
   useUpdateTransportationSummary,
 } from "@/queries/transportationSummaryQueries";
+import { defaultExitTime, defaultReturnTime } from "@/lib/scheduleTimes";
 
 const cellClass =
   "w-full h-8 text-sm border border-border rounded-md px-2 bg-background focus:outline-none focus:ring-1 focus:ring-primary/40";
 
-const DEFAULT_ADD_FORM = {
-  vehicleId: "",
-  assembly: "טצ",
-  destination: "",
-  departureTime: "06:35",
-  returnTime: "12:00",
-};
+function emptyAddForm(date) {
+  return {
+    vehicleId: "",
+    assembly: "טצ",
+    destination: "",
+    departureTime: defaultExitTime(date),
+    returnTime: defaultReturnTime(date),
+  };
+}
 
 export default function TransportationSummary() {
   const [date, setDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [addOpen, setAddOpen] = useState(false);
-  const [addForm, setAddForm] = useState(DEFAULT_ADD_FORM);
+  const [addForm, setAddForm] = useState(() =>
+    emptyAddForm(format(new Date(), "yyyy-MM-dd")),
+  );
   const [error, setError] = useState("");
   const [resetKey, setResetKey] = useState(0);
   const [resetRowId, setResetRowId] = useState("");
@@ -71,7 +76,7 @@ export default function TransportationSummary() {
   };
 
   const openAdd = () => {
-    setAddForm(DEFAULT_ADD_FORM);
+    setAddForm(emptyAddForm(date));
     setError("");
     setAddOpen(true);
   };
@@ -100,7 +105,7 @@ export default function TransportationSummary() {
         return_time: addForm.returnTime,
       });
       setAddOpen(false);
-      setAddForm(DEFAULT_ADD_FORM);
+      setAddForm(emptyAddForm(date));
     } catch (err) {
       setError(err.message || "ההוספה נכשלה");
     }

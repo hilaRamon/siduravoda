@@ -33,12 +33,28 @@ describe("planLogisticsInsert", () => {
     assert.equal(plan.values.destination, "לול הנגב");
     assert.equal(plan.values.departure_time, "07:10");
     assert.equal(plan.values.assembly, "טצ");
-    assert.equal(plan.values.return_time, "12:00");
+    assert.equal(plan.values.return_time, "11:45");
   });
 
   it("uses 06:35 when logistics has no exit time", () => {
     const plan = planLogisticsInsert({ ...base, exitTime: "" });
     assert.equal(plan.values.departure_time, "06:35");
+  });
+
+  it("uses 12:00 on a day that is not Thursday", () => {
+    const plan = planLogisticsInsert({ ...base, date: "2026-11-30" });
+    assert.equal(plan.values.departure_time, "07:10");
+    assert.equal(plan.values.return_time, "12:00");
+  });
+
+  it("uses 07:30 on Sunday when logistics has no exit time", () => {
+    const plan = planLogisticsInsert({
+      ...base,
+      date: "2026-11-29",
+      exitTime: "",
+    });
+    assert.equal(plan.values.departure_time, "07:30");
+    assert.equal(plan.values.return_time, "12:00");
   });
 
   it("leaves an existing logistics row when the workplace and hour match", () => {
@@ -213,6 +229,17 @@ describe("planManualInsert", () => {
     assert.equal(plan.values.destination, "");
     assert.equal(plan.values.departure_time, "08:00");
     assert.equal(plan.values.assembly, "טצ");
+    assert.equal(plan.values.return_time, "11:45");
+  });
+
+  it("uses 12:00 when the day is not Thursday and no return time is sent", () => {
+    const plan = planManualInsert({
+      date: "2026-11-30",
+      vehicleId: "bus-1",
+      departureTime: "08:00",
+      isTransportation: true,
+      existingRows: [],
+    });
     assert.equal(plan.values.return_time, "12:00");
   });
 

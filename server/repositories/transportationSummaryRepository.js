@@ -1,3 +1,4 @@
+import { defaultReturnTime } from "../lib/scheduleTimes.js";
 import TransportationSummary from "../models/TransportationSummary.js";
 import "../models/Vehicle.js";
 
@@ -26,7 +27,7 @@ function toJson(doc) {
     assembly: raw.assembly ?? "טצ",
     destination: raw.destination ?? "",
     departure_time: raw.departure_time,
-    return_time: raw.return_time ?? "12:00",
+    return_time: raw.return_time ?? defaultReturnTime(raw.date),
     created_date: raw.created_date,
     updated_date: raw.updated_date,
   };

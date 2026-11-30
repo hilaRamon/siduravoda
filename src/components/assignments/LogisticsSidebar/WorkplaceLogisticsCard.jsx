@@ -3,6 +3,7 @@ import { Clock, ChevronDown, ChevronUp } from "lucide-react";
 import VehicleSlot from "./VehicleSlot";
 import PieceworkFields from "./PieceworkFields";
 import { Switch } from "@/components/ui/switch";
+import { defaultExitTime } from "@/lib/scheduleTimes";
 import { useVehicles } from "@/queries/vehicleQueries";
 
 export default function WorkplaceLogisticsCard({
@@ -60,10 +61,12 @@ export default function WorkplaceLogisticsCard({
     onSave(workplaceId, newData);
   };
 
-  const [timeInput, setTimeInput] = useState(localData.exit_time || "06:35");
+  const [timeInput, setTimeInput] = useState(
+    localData.exit_time || defaultExitTime(date),
+  );
   useEffect(() => {
-    setTimeInput(localData.exit_time || "06:35");
-  }, [localData.exit_time]);
+    setTimeInput(localData.exit_time || defaultExitTime(date));
+  }, [localData.exit_time, date]);
 
   const persist = (patch) => {
     const newData = { ...localData, ...patch };

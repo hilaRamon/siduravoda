@@ -1,14 +1,14 @@
+import { defaultExitTime, defaultReturnTime } from "./scheduleTimes.js";
+
 export const DEFAULT_ASSEMBLY = "טצ";
-export const DEFAULT_RETURN_TIME = "12:00";
-export const DEFAULT_DEPARTURE_TIME = "06:35";
 
 export function isTransportationVehicle(vehicle) {
   return vehicle?.is_transportation === true;
 }
 
-export function logisticsDepartureTime(exitTime) {
+export function logisticsDepartureTime(exitTime, date) {
   const value = typeof exitTime === "string" ? exitTime.trim() : "";
-  return value || DEFAULT_DEPARTURE_TIME;
+  return value || defaultExitTime(date);
 }
 
 function rowsForVehicle(existingRows, date, vehicleId) {
@@ -25,7 +25,7 @@ export function planLogisticsInsert({
   existingRows = [],
 }) {
   const rows = rowsForVehicle(existingRows, date, vehicleId);
-  const departureTime = logisticsDepartureTime(exitTime);
+  const departureTime = logisticsDepartureTime(exitTime, date);
   const destination = workplaceName || "";
   const logisticsRow = rows.find((row) => row.source === "logistics");
   if (logisticsRow) {
@@ -43,7 +43,7 @@ export function planLogisticsInsert({
       assembly: DEFAULT_ASSEMBLY,
       destination,
       departure_time: departureTime,
-      return_time: DEFAULT_RETURN_TIME,
+      return_time: defaultReturnTime(date),
     },
   };
 }
@@ -95,7 +95,7 @@ export function planManualInsert({
   const returnValue =
     typeof returnTime === "string" && returnTime.trim()
       ? returnTime.trim()
-      : DEFAULT_RETURN_TIME;
+      : defaultReturnTime(date);
   return {
     action: "insert",
     values: {

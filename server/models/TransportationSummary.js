@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { defaultReturnTime } from "../lib/scheduleTimes.js";
 import { baseSchemaOptions } from "./schemaOptions.js";
 
 const transportationSummarySchema = new mongoose.Schema(
@@ -13,7 +14,12 @@ const transportationSummarySchema = new mongoose.Schema(
     assembly: { type: String, default: "טצ" },
     destination: { type: String, default: "" },
     departure_time: { type: String, required: true, trim: true },
-    return_time: { type: String, default: "12:00" },
+    return_time: {
+      type: String,
+      default() {
+        return defaultReturnTime(this.date);
+      },
+    },
   },
   baseSchemaOptions,
 );

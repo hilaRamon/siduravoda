@@ -65,7 +65,12 @@ export default function DailyReportPDFButton({ date, assignments }) {
   const gregDate = toGregDate(date);
   const hebrewDate = toHebrewDate(date);
   const hebrewWeekday = toHebrewWeekday(date);
-  const reportGroups = buildReportGroups(assignments, logisticsMap, studentsMap);
+  const reportGroups = buildReportGroups(
+    assignments,
+    logisticsMap,
+    studentsMap,
+    date,
+  );
 
   const handleExport = async () => {
     setExporting(true);

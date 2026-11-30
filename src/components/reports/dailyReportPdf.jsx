@@ -1,4 +1,5 @@
 import { base44 } from "@/api/base44Client";
+import { defaultExitTime } from "@/lib/scheduleTimes";
 
 function vehicleLabel(log) {
   return [log.vehicle, log.vehicle_2, log.vehicle_3]
@@ -11,6 +12,7 @@ export function buildReportGroups(
   assignments,
   logisticsMap,
   studentsMap,
+  date,
 ) {
   // Include all assignments that have a workplace id and name
   const filtered = assignments.filter(
@@ -68,7 +70,7 @@ export function buildReportGroups(
         workplaceName: g.name,
         students: sortedStudents,
         vehicleName: vehicles || "",
-        exitTime: log.exit_time || (g.name.startsWith("תת") ? "" : "06:35"),
+        exitTime: log.exit_time || (g.name.startsWith("תת") ? "" : defaultExitTime(date)),
         notes: log.notes || "",
       };
     });

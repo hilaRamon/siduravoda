@@ -1,9 +1,9 @@
 import * as workplaceLogisticsRepository from "../repositories/workplaceLogisticsRepository.js";
 import { syncAssignmentsPieceworkForWorkplace } from "./assignmentService.js";
+import { defaultExitTime } from "../lib/scheduleTimes.js";
 import { ensureLogisticsSummaries } from "./transportationSummaryService.js";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const DEFAULT_EXIT_TIME = "06:35";
 const UNITS_STATUSES = new Set(["ממתין", "אושר", "נדחה"]);
 
 const OPTIONAL_ID_FIELDS = [
@@ -125,7 +125,7 @@ function normalizeInput(body = {}, { partial = false } = {}) {
   }
 
   if (!partial && data.exit_time == null) {
-    data.exit_time = DEFAULT_EXIT_TIME;
+    data.exit_time = defaultExitTime(data.date);
   }
 
   return data;

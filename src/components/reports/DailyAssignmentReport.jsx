@@ -34,8 +34,8 @@ export default function DailyAssignmentReport() {
   );
 
   const reportGroups = useMemo(
-    () => buildReportGroups(assignments, logisticsMap, studentsMap),
-    [assignments, logisticsMap, studentsMap],
+    () => buildReportGroups(assignments, logisticsMap, studentsMap, date),
+    [assignments, logisticsMap, studentsMap, date],
   );
 
   const gregDate = toGregDate(date);
