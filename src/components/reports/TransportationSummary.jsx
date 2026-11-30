@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { format } from "date-fns";
 import { ChevronsUpDown, Loader2, Plus, UserPlus } from "lucide-react";
 import { confirmAlert } from "@/components/AppAlert";
@@ -41,6 +42,12 @@ const formTimeClass =
   "w-full h-9 border border-border rounded-lg px-3 py-2 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30";
 
 const DOMAIN_OPTIONS = ["עבודה", 'סופ"ש', "חברתי", "מחזורי"];
+const DATE_PARAM = /^\d{4}-\d{2}-\d{2}$/;
+
+function initialSummaryDate(searchParams) {
+  const value = searchParams.get("date") || "";
+  return DATE_PARAM.test(value) ? value : format(new Date(), "yyyy-MM-dd");
+}
 
 function DomainField({ value, onChange, className, disabled = false }) {
   return (
@@ -382,10 +389,11 @@ function OtherInviterControl({ row, saving, onSave }) {
 }
 
 export default function TransportationSummary() {
-  const [date, setDate] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [searchParams] = useSearchParams();
+  const [date, setDate] = useState(() => initialSummaryDate(searchParams));
   const [addOpen, setAddOpen] = useState(false);
   const [addForm, setAddForm] = useState(() =>
-    emptyAddForm(format(new Date(), "yyyy-MM-dd")),
+    emptyAddForm(initialSummaryDate(searchParams)),
   );
   const [error, setError] = useState("");
   const [savingCell, setSavingCell] = useState("");
