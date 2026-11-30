@@ -279,6 +279,65 @@ describe("planManualInsert", () => {
     assert.deepEqual(plan, { action: "reject", reason: "hour-taken" });
   });
 
+  it("keeps a null return time when the exit time is set", () => {
+    const plan = planManualInsert({
+      date: "2026-11-30",
+      vehicleId: "bus-1",
+      departureTime: "08:00",
+      returnTime: null,
+      isTransportation: true,
+      existingRows: [],
+    });
+    assert.equal(plan.action, "insert");
+    assert.equal(plan.values.departure_time, "08:00");
+    assert.equal(plan.values.return_time, null);
+  });
+
+  it("keeps a null exit time when the return time is set", () => {
+    const plan = planManualInsert({
+      date: "2026-11-30",
+      vehicleId: "bus-1",
+      departureTime: "",
+      returnTime: "13:00",
+      isTransportation: true,
+      existingRows: [],
+    });
+    assert.equal(plan.action, "insert");
+    assert.equal(plan.values.departure_time, null);
+    assert.equal(plan.values.return_time, "13:00");
+  });
+
+  it("rejects a ride with neither time", () => {
+    const plan = planManualInsert({
+      date: "2026-11-30",
+      vehicleId: "bus-1",
+      departureTime: null,
+      returnTime: null,
+      isTransportation: true,
+      existingRows: [],
+    });
+    assert.deepEqual(plan, { action: "reject", reason: "time-required" });
+  });
+
+  it("rejects a second ride with no exit time", () => {
+    const plan = planManualInsert({
+      date: "2026-11-30",
+      vehicleId: "bus-1",
+      departureTime: null,
+      returnTime: "12:00",
+      isTransportation: true,
+      existingRows: [
+        {
+          date: "2026-11-30",
+          vehicle_id: "bus-1",
+          source: "manual",
+          departure_time: null,
+        },
+      ],
+    });
+    assert.deepEqual(plan, { action: "reject", reason: "hour-taken" });
+  });
+
   it("allows a second row at a different hour", () => {
     const plan = planManualInsert({
       date: "2026-11-26",
@@ -370,6 +429,41 @@ describe("departureChangeAllowed", () => {
         departureTime: "08:00",
       }),
       true,
+    );
+  });
+
+  it("allows clearing the exit time when no other ride has none", () => {
+    assert.equal(
+      departureChangeAllowed(rows, {
+        id: "a",
+        date: "2026-11-26",
+        vehicleId: "bus-1",
+        departureTime: null,
+      }),
+      true,
+    );
+  });
+
+  it("rejects a second ride with no exit time", () => {
+    assert.equal(
+      departureChangeAllowed(
+        [
+          ...rows,
+          {
+            id: "c",
+            date: "2026-11-26",
+            vehicle_id: "bus-1",
+            departure_time: null,
+          },
+        ],
+        {
+          id: "a",
+          date: "2026-11-26",
+          vehicleId: "bus-1",
+          departureTime: "",
+        },
+      ),
+      false,
     );
   });
 });

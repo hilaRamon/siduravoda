@@ -1,6 +1,25 @@
 import { defaultExitTime, defaultReturnTime } from "./scheduleTimes.js";
 
 export const DEFAULT_ASSEMBLY = "טצ";
+const TIME_RE = /^\d{2}:\d{2}$/;
+
+export function normalizeRideTime(value) {
+  if (value == null) return null;
+  const time = String(value).trim();
+  return time || null;
+}
+
+export function isClockTime(value) {
+  return typeof value === "string" && TIME_RE.test(value);
+}
+
+export function rideHasClockTime(departureTime, returnTime) {
+  return isClockTime(departureTime) || isClockTime(returnTime);
+}
+
+function storedDeparture(value) {
+  return value == null || value === "" ? null : value;
+}
 
 export function isTransportationVehicle(vehicle) {
   return vehicle?.is_transportation === true;
@@ -31,7 +50,7 @@ export function planLogisticsInsert({
   if (logisticsRow) {
     return planLogisticsUpdate(rows, logisticsRow, departureTime, destination);
   }
-  if (rows.some((row) => row.departure_time === departureTime)) {
+  if (rows.some((row) => storedDeparture(row.departure_time) === departureTime)) {
     return { action: "skip", reason: "hour-taken" };
   }
   return {
@@ -51,7 +70,7 @@ export function planLogisticsInsert({
 function planLogisticsUpdate(rows, logisticsRow, departureTime, destination) {
   const patch = {};
   const hourTaken = rows.some(
-    (row) => row !== logisticsRow && row.departure_time === departureTime,
+    (row) => row !== logisticsRow && storedDeparture(row.departure_time) === departureTime,
   );
   if (logisticsRow.departure_time !== departureTime && !hourTaken) {
     patch.departure_time = departureTime;
@@ -84,18 +103,22 @@ export function planManualInsert({
   if (!isTransportation) {
     return { action: "reject", reason: "not-transportation" };
   }
-  const time = typeof departureTime === "string" ? departureTime.trim() : "";
-  if (!time) {
+  const time = normalizeRideTime(departureTime);
+  if (time != null && !isClockTime(time)) {
     return { action: "reject", reason: "departure-required" };
   }
+  const returnValue =
+    returnTime === undefined ? defaultReturnTime(date) : normalizeRideTime(returnTime);
+  if (returnValue != null && !isClockTime(returnValue)) {
+    return { action: "reject", reason: "departure-required" };
+  }
+  if (!rideHasClockTime(time, returnValue)) {
+    return { action: "reject", reason: "time-required" };
+  }
   const rows = rowsForVehicle(existingRows, date, vehicleId);
-  if (rows.some((row) => row.departure_time === time)) {
+  if (rows.some((row) => storedDeparture(row.departure_time) === time)) {
     return { action: "reject", reason: "hour-taken" };
   }
-  const returnValue =
-    typeof returnTime === "string" && returnTime.trim()
-      ? returnTime.trim()
-      : defaultReturnTime(date);
   return {
     action: "insert",
     values: {
@@ -114,14 +137,14 @@ export function departureChangeAllowed(
   existingRows,
   { id, date, vehicleId, departureTime },
 ) {
-  const time = typeof departureTime === "string" ? departureTime.trim() : "";
-  if (!time) return false;
+  const time = normalizeRideTime(departureTime);
+  if (time != null && !isClockTime(time)) return false;
   return !existingRows.some(
     (row) =>
       row.id !== id &&
       row.date === date &&
       row.vehicle_id === vehicleId &&
-      row.departure_time === time,
+      storedDeparture(row.departure_time) === time,
   );
 }
 

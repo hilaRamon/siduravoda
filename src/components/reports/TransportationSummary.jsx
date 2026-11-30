@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
-import { Plus } from "lucide-react";
+import { ChevronsUpDown, Loader2, Plus } from "lucide-react";
 import DailyDateNav from "@/components/DailyDateNav";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,6 +23,73 @@ import { defaultExitTime, defaultReturnTime } from "@/lib/scheduleTimes";
 const cellClass =
   "w-full h-8 text-sm border border-border rounded-md px-2 bg-background focus:outline-none focus:ring-1 focus:ring-primary/40";
 
+const formTimeClass =
+  "w-full h-9 border border-border rounded-lg px-3 py-2 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30";
+
+function rideTimeChoices(current) {
+  const choices = [];
+  for (let minutes = 0; minutes < 24 * 60; minutes += 5) {
+    const hour = String(Math.floor(minutes / 60)).padStart(2, "0");
+    const minute = String(minutes % 60).padStart(2, "0");
+    choices.push(`${hour}:${minute}`);
+  }
+  if (current && !choices.includes(current)) choices.push(current);
+  choices.sort();
+  return choices;
+}
+
+function RideTimeField({ value, otherValue, onChange, triggerClassName, disabled = false }) {
+  const choices = useMemo(() => rideTimeChoices(value || ""), [value]);
+  const missing = value == null || value === "";
+  const otherMissing = otherValue == null || otherValue === "";
+  return (
+    <SearchableSelect
+      disabled={disabled}
+      items={choices}
+      value={missing ? null : value}
+      onValueChange={(next) => onChange(next ?? null)}
+      getValue={(item) => item}
+      getLabel={(item) => item}
+      getSearchText={(item) => item}
+      extraItem={
+        otherMissing
+          ? undefined
+          : { value: null, label: "ללא", className: "text-sm text-foreground" }
+      }
+      placeholder="בחר שעה"
+      searchPlaceholder="חיפוש שעה..."
+      emptyText="אין שעה"
+      dir="ltr"
+      contentClassName="min-w-32"
+      trigger={({ selectedLabel, placeholder }) => (
+        <button
+          type="button"
+          dir="ltr"
+          className={`flex items-center justify-between gap-1 ${triggerClassName}`}
+        >
+          <span className={`truncate ${selectedLabel ? "" : "text-muted-foreground"}`}>
+            {selectedLabel || placeholder}
+          </span>
+          <ChevronsUpDown size={14} className="shrink-0 opacity-50" />
+        </button>
+      )}
+    />
+  );
+}
+
+function EditableCell({ saving, children }) {
+  return (
+    <div className="flex items-center gap-1" aria-busy={saving || undefined}>
+      <div className={`min-w-0 flex-1 ${saving ? "pointer-events-none" : ""}`}>{children}</div>
+      <span className="flex w-3.5 shrink-0 items-center justify-center">
+        {saving ? (
+          <Loader2 size={14} className="animate-spin text-primary" aria-hidden="true" />
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
 function emptyAddForm(date) {
   return {
     vehicleId: "",
@@ -40,6 +107,7 @@ export default function TransportationSummary() {
     emptyAddForm(format(new Date(), "yyyy-MM-dd")),
   );
   const [error, setError] = useState("");
+  const [savingCell, setSavingCell] = useState("");
   const [resetKey, setResetKey] = useState(0);
   const [resetRowId, setResetRowId] = useState("");
 
@@ -64,7 +132,9 @@ export default function TransportationSummary() {
     return ids;
   }, [logistics]);
 
-  const saveCell = async (row, patch) => {
+  const saveCell = async (row, field, patch) => {
+    const key = `${row.id}:${field}`;
+    setSavingCell(key);
     setError("");
     try {
       await updateSummary.mutateAsync({ id: row.id, data: patch, date });
@@ -72,8 +142,12 @@ export default function TransportationSummary() {
       setError(err.message || "השמירה נכשלה");
       setResetRowId(row.id);
       setResetKey((value) => value + 1);
+    } finally {
+      setSavingCell((current) => (current === key ? "" : current));
     }
   };
+
+  const cellSaving = (row, field) => savingCell === `${row.id}:${field}`;
 
   const openAdd = () => {
     setAddForm(emptyAddForm(date));
@@ -87,12 +161,8 @@ export default function TransportationSummary() {
       setError("יש לבחור רכב");
       return;
     }
-    if (!addForm.departureTime) {
-      setError("יש לבחור שעת יציאה");
-      return;
-    }
-    if (!addForm.returnTime) {
-      setError("יש לבחור שעת חזרה");
+    if (!addForm.departureTime && !addForm.returnTime) {
+      setError("יש לבחור שעת יציאה או שעת חזרה");
       return;
     }
     try {
@@ -101,8 +171,8 @@ export default function TransportationSummary() {
         vehicle_id: addForm.vehicleId,
         assembly: addForm.assembly,
         destination: addForm.destination,
-        departure_time: addForm.departureTime,
-        return_time: addForm.returnTime,
+        departure_time: addForm.departureTime || null,
+        return_time: addForm.returnTime || null,
       });
       setAddOpen(false);
       setAddForm(emptyAddForm(date));
@@ -180,26 +250,24 @@ export default function TransportationSummary() {
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground mb-1 block">שעת יציאה</label>
-              <input
-                type="time"
-                dir="ltr"
+              <RideTimeField
                 value={addForm.departureTime}
-                onChange={(event) =>
-                  setAddForm((form) => ({ ...form, departureTime: event.target.value }))
+                otherValue={addForm.returnTime}
+                onChange={(next) =>
+                  setAddForm((form) => ({ ...form, departureTime: next }))
                 }
-                className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30 h-9"
+                triggerClassName={formTimeClass}
               />
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground mb-1 block">שעת חזרה</label>
-              <input
-                type="time"
-                dir="ltr"
+              <RideTimeField
                 value={addForm.returnTime}
-                onChange={(event) =>
-                  setAddForm((form) => ({ ...form, returnTime: event.target.value }))
+                otherValue={addForm.departureTime}
+                onChange={(next) =>
+                  setAddForm((form) => ({ ...form, returnTime: next }))
                 }
-                className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30 h-9"
+                triggerClassName={formTimeClass}
               />
             </div>
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
@@ -248,58 +316,62 @@ export default function TransportationSummary() {
                 >
                   <td className="px-3 py-2 font-medium">{row.vehicle_name}</td>
                   <td className="px-3 py-2">
-                    <input
-                      defaultValue={row.assembly || ""}
-                      onBlur={(event) => {
-                        if (event.target.value !== (row.assembly || "")) {
-                          saveCell(row, { assembly: event.target.value });
-                        }
-                      }}
-                      className={cellClass}
-                    />
+                    <EditableCell saving={cellSaving(row, "assembly")}>
+                      <input
+                        defaultValue={row.assembly || ""}
+                        disabled={cellSaving(row, "assembly")}
+                        onBlur={(event) => {
+                          if (event.target.value !== (row.assembly || "")) {
+                            saveCell(row, "assembly", { assembly: event.target.value });
+                          }
+                        }}
+                        className={cellClass}
+                      />
+                    </EditableCell>
                   </td>
                   <td className="px-3 py-2">
-                    <input
-                      defaultValue={row.destination || ""}
-                      onBlur={(event) => {
-                        if (event.target.value !== (row.destination || "")) {
-                          saveCell(row, { destination: event.target.value });
-                        }
-                      }}
-                      className={cellClass}
-                    />
+                    <EditableCell saving={cellSaving(row, "destination")}>
+                      <input
+                        defaultValue={row.destination || ""}
+                        disabled={cellSaving(row, "destination")}
+                        onBlur={(event) => {
+                          if (event.target.value !== (row.destination || "")) {
+                            saveCell(row, "destination", { destination: event.target.value });
+                          }
+                        }}
+                        className={cellClass}
+                      />
+                    </EditableCell>
                   </td>
                   <td className="px-3 py-2">
-                    <input
-                      type="time"
-                      dir="ltr"
-                      defaultValue={row.departure_time || ""}
-                      onBlur={(event) => {
-                        if (
-                          event.target.value &&
-                          event.target.value !== row.departure_time
-                        ) {
-                          saveCell(row, { departure_time: event.target.value });
-                        }
-                      }}
-                      className={`${cellClass} text-center`}
-                    />
+                    <EditableCell saving={cellSaving(row, "departure_time")}>
+                      <RideTimeField
+                        value={row.departure_time}
+                        otherValue={row.return_time}
+                        disabled={cellSaving(row, "departure_time")}
+                        onChange={(next) => {
+                          if (next !== (row.departure_time || null)) {
+                            saveCell(row, "departure_time", { departure_time: next });
+                          }
+                        }}
+                        triggerClassName={cellClass}
+                      />
+                    </EditableCell>
                   </td>
                   <td className="px-3 py-2">
-                    <input
-                      type="time"
-                      dir="ltr"
-                      defaultValue={row.return_time || ""}
-                      onBlur={(event) => {
-                        if (
-                          event.target.value &&
-                          event.target.value !== row.return_time
-                        ) {
-                          saveCell(row, { return_time: event.target.value });
-                        }
-                      }}
-                      className={`${cellClass} text-center`}
-                    />
+                    <EditableCell saving={cellSaving(row, "return_time")}>
+                      <RideTimeField
+                        value={row.return_time}
+                        otherValue={row.departure_time}
+                        disabled={cellSaving(row, "return_time")}
+                        onChange={(next) => {
+                          if (next !== (row.return_time || null)) {
+                            saveCell(row, "return_time", { return_time: next });
+                          }
+                        }}
+                        triggerClassName={cellClass}
+                      />
+                    </EditableCell>
                   </td>
                 </tr>
               ))

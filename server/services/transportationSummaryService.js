@@ -3,19 +3,22 @@ import * as vehicleRepository from "../repositories/vehicleRepository.js";
 import * as workplaceLogisticsRepository from "../repositories/workplaceLogisticsRepository.js";
 import {
   departureChangeAllowed,
+  isClockTime,
   isSummaryRowVisible,
   isTransportationVehicle,
+  normalizeRideTime,
   planLogisticsInsert,
   planManualInsert,
+  rideHasClockTime,
 } from "../lib/transportationSummary.js";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const TIME_RE = /^\d{2}:\d{2}$/;
 const VEHICLE_SLOTS = ["vehicle_id", "vehicle_id_2", "vehicle_id_3"];
 
 const MESSAGES = {
   "not-transportation": "הרכב אינו מסומן כרכב הסעה",
   "departure-required": "יש לבחור שעת יציאה",
+  "time-required": "יש לבחור שעת יציאה או שעת חזרה",
   "hour-taken": "לרכב זה כבר יש הסעה בשעה הזו",
   "not-found": "ההסעה לא נמצאה",
   "vehicle-not-found": "הרכב לא נמצא",
@@ -35,10 +38,25 @@ function assertDate(date) {
   }
 }
 
-function assertTime(value) {
-  if (!value || !TIME_RE.test(value)) {
+function assertRideTime(value) {
+  const time = normalizeRideTime(value);
+  if (time != null && !isClockTime(time)) {
     throw new TransportationSummaryError(MESSAGES["departure-required"]);
   }
+  return time;
+}
+
+function storedTime(value) {
+  return value == null || value === "" ? null : value;
+}
+
+function compareDepartureTime(left, right) {
+  const a = storedTime(left);
+  const b = storedTime(right);
+  if (a == null && b == null) return 0;
+  if (a == null) return 1;
+  if (b == null) return -1;
+  return a.localeCompare(b);
 }
 
 function isDuplicateKey(error) {
@@ -83,9 +101,8 @@ export async function listTransportationSummaries(query = {}) {
       }),
     )
     .sort((a, b) => {
-      if (a.departure_time !== b.departure_time) {
-        return a.departure_time.localeCompare(b.departure_time);
-      }
+      const byTime = compareDepartureTime(a.departure_time, b.departure_time);
+      if (byTime !== 0) return byTime;
       return (a.vehicle_name || "").localeCompare(b.vehicle_name || "", "he");
     });
 }
@@ -171,10 +188,9 @@ export async function createManualTransportationSummary(body = {}) {
   if (!body.vehicle_id) {
     throw new TransportationSummaryError(MESSAGES["vehicle-not-found"], 404);
   }
-  assertTime(typeof body.departure_time === "string" ? body.departure_time.trim() : "");
+  const departureTime = assertRideTime(body.departure_time);
   const returnTime =
-    body.return_time === undefined ? undefined : String(body.return_time || "").trim();
-  if (returnTime !== undefined) assertTime(returnTime);
+    body.return_time === undefined ? undefined : assertRideTime(body.return_time);
   const vehicle = await vehicleRepository.findById(body.vehicle_id);
   if (!vehicle) {
     throw new TransportationSummaryError(MESSAGES["vehicle-not-found"], 404);
@@ -186,7 +202,7 @@ export async function createManualTransportationSummary(body = {}) {
   const plan = planManualInsert({
     date: body.date,
     vehicleId: vehicle.id,
-    departureTime: body.departure_time,
+    departureTime,
     isTransportation: isTransportationVehicle(vehicle),
     existingRows,
     assembly: body.assembly,
@@ -223,14 +239,25 @@ export async function updateTransportationSummary(id, body = {}) {
   if (body.destination !== undefined) {
     patch.destination = body.destination == null ? "" : String(body.destination);
   }
-  if (body.return_time !== undefined) {
-    const returnTime = String(body.return_time || "").trim();
-    assertTime(returnTime);
-    patch.return_time = returnTime;
+  const touchesDeparture = body.departure_time !== undefined;
+  const touchesReturn = body.return_time !== undefined;
+  let nextDeparture = storedTime(current.departure_time);
+  let nextReturn = storedTime(current.return_time);
+  if (touchesDeparture) {
+    nextDeparture = assertRideTime(body.departure_time);
+    patch.departure_time = nextDeparture;
   }
-  if (body.departure_time !== undefined) {
-    const departureTime = String(body.departure_time || "").trim();
-    assertTime(departureTime);
+  if (touchesReturn) {
+    nextReturn = assertRideTime(body.return_time);
+    patch.return_time = nextReturn;
+  }
+  if (
+    (touchesDeparture || touchesReturn) &&
+    !rideHasClockTime(nextDeparture, nextReturn)
+  ) {
+    throw new TransportationSummaryError(MESSAGES["time-required"]);
+  }
+  if (touchesDeparture) {
     const existingRows = await transportationSummaryRepository.find(
       { date: current.date, vehicle_id: current.vehicle_id },
       { limit: 50 },
@@ -240,12 +267,11 @@ export async function updateTransportationSummary(id, body = {}) {
         id: current.id,
         date: current.date,
         vehicleId: current.vehicle_id,
-        departureTime,
+        departureTime: nextDeparture,
       })
     ) {
       throw new TransportationSummaryError(MESSAGES["hour-taken"]);
     }
-    patch.departure_time = departureTime;
   }
 
   if (Object.keys(patch).length === 0) return current;

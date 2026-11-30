@@ -30,10 +30,31 @@ export function useUpdateTransportationSummary() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }) => transportationSummaryApi.update(id, data),
-    onSuccess: (_result, variables) => {
-      queryClient.invalidateQueries({
-        queryKey: transportationSummaryKeys.byDate(variables?.date),
+    onMutate: async ({ id, data, date }) => {
+      const queryKey = transportationSummaryKeys.byDate(date);
+      await queryClient.cancelQueries({ queryKey });
+      const previous = queryClient.getQueryData(queryKey);
+      queryClient.setQueryData(queryKey, (current) => {
+        if (!Array.isArray(current)) return current;
+        return current.map((row) => (row.id === id ? { ...row, ...data } : row));
+      });
+      return { previous, queryKey };
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.queryKey) {
+        queryClient.setQueryData(context.queryKey, context.previous);
+      }
+    },
+    onSuccess: (result, { date }) => {
+      if (!result?.id) return;
+      queryClient.setQueryData(transportationSummaryKeys.byDate(date), (current) => {
+        if (!Array.isArray(current)) return current;
+        return current.map((row) => (row.id === result.id ? { ...row, ...result } : row));
       });
     },
+    onSettled: (_result, _error, variables) =>
+      queryClient.invalidateQueries({
+        queryKey: transportationSummaryKeys.byDate(variables?.date),
+      }),
   });
 }
