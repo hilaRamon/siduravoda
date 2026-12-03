@@ -64,3 +64,8 @@ export async function updateById(id, data) {
   });
   return findById(id);
 }
+
+export async function deleteById(id) {
+  const doc = await TransportationSummary.findByIdAndDelete(id);
+  return toJson(doc);
+}

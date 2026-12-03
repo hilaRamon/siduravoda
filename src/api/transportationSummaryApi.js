@@ -31,4 +31,8 @@ export const transportationSummaryApi = {
       body: JSON.stringify(data),
     });
   },
+
+  remove(id) {
+    return apiRequest(`${BASE}/${id}`, { method: "DELETE" });
+  },
 };

@@ -20,5 +20,6 @@ router.use(requireSummaryAccess);
 router.get("/", transportationSummaryController.list);
 router.post("/", transportationSummaryController.create);
 router.patch("/:id", transportationSummaryController.update);
+router.delete("/:id", transportationSummaryController.remove);
 
 export default router;

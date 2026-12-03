@@ -74,3 +74,29 @@ export function useUpdateTransportationSummary() {
       }),
   });
 }
+
+export function useDeleteTransportationSummary() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }) => transportationSummaryApi.remove(id),
+    onMutate: async ({ id, queryKey }) => {
+      if (!queryKey) return {};
+      await queryClient.cancelQueries({ queryKey });
+      const previous = queryClient.getQueryData(queryKey);
+      queryClient.setQueryData(queryKey, (current) => {
+        if (!Array.isArray(current)) return current;
+        return current.filter((row) => row.id !== id);
+      });
+      return { previous, queryKey };
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.queryKey) {
+        queryClient.setQueryData(context.queryKey, context.previous);
+      }
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: transportationSummaryKeys.all,
+      }),
+  });
+}

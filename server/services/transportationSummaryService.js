@@ -305,3 +305,11 @@ export async function updateTransportationSummary(id, body = {}) {
   if (Object.keys(patch).length === 0) return current;
   return transportationSummaryRepository.updateById(id, patch);
 }
+
+export async function deleteTransportationSummary(id) {
+  const current = await transportationSummaryRepository.deleteById(id);
+  if (!current) {
+    throw new TransportationSummaryError(MESSAGES["not-found"], 404);
+  }
+  return current;
+}
