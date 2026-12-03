@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { format } from "date-fns";
 import { domToBlob } from "modern-screenshot";
-import { Camera, Check, ChevronsUpDown, FileSpreadsheet, Loader2, Plus, UserPlus } from "lucide-react";
+import { Camera, Check, ChevronsUpDown, FileSpreadsheet, Loader2, Plus, Trash2, UserPlus } from "lucide-react";
 import { confirmAlert } from "@/components/AppAlert";
 import { DailyDateNav, MONTHS, MonthPicker, PeriodPicker, monthDateRange } from "@/components/datePickers";
 import {
@@ -38,6 +38,7 @@ import { useWorkplaceLogisticsByDate } from "@/queries/workplaceLogisticsQueries
 import {
   transportationSummaryKeys,
   useCreateTransportationSummary,
+  useDeleteTransportationSummary,
   useTransportationSummaries,
   useTransportationSummariesInRange,
   useUpdateTransportationSummary,
@@ -155,6 +156,25 @@ function formatSummaryDate(value) {
   return `${day}/${month}/${year}`;
 }
 
+function deleteConfirmMessage(row) {
+  const timeLabel = (value) => (value ? value : "ללא");
+  const lines = [
+    "האם למחוק הסעה זו?",
+    "",
+    `תאריך: ${formatSummaryDate(row.date)}`,
+    `סוג רכב: ${row.vehicle_name || ""}`,
+    `התייצבות: ${row.assembly || ""}`,
+    `יעד: ${row.destination || ""}`,
+    `שעת יציאה: ${timeLabel(row.departure_time)}`,
+    `שעת חזרה: ${timeLabel(row.return_time)}`,
+    `תחום: ${row.domain || ""}`,
+    `הערות: ${row.notes || ""}`,
+  ];
+  const invitedFrom = normalizeInvitedFrom(row.invited_from);
+  if (invitedFrom) lines.push(`הוזמן מ: ${invitedFrom}`);
+  return lines.join("\n");
+}
+
 function summaryCopyTitle(mode, date, month, year, periodStart, periodEnd) {
   if (mode === "day") {
     return new Date(`${date}T12:00:00`).toLocaleDateString("he-IL", {
@@ -178,7 +198,16 @@ function defaultFormDate(mode, date, rangeStart, rangeEnd) {
   return rangeStart || today;
 }
 
-function SummaryRideRow({ row, saveCell, cellSaving, showInvitedFrom, showOtherIcon, showDate }) {
+function SummaryRideRow({
+  row,
+  saveCell,
+  cellSaving,
+  showInvitedFrom,
+  showOtherIcon,
+  showDate,
+  onDelete,
+  deleting,
+}) {
   return (
     <tr className="border-t border-border">
       {showDate ? (
@@ -298,6 +327,9 @@ function SummaryRideRow({ row, saveCell, cellSaving, showInvitedFrom, showOtherI
           />
         </td>
       ) : null}
+      <td className="w-8 px-1 py-2 text-center" data-screenshot-hide>
+        <DeleteRideControl deleting={deleting} onDelete={() => onDelete(row)} />
+      </td>
     </tr>
   );
 }
@@ -322,13 +354,13 @@ function tableImageBlob(element) {
 
 const COPY_SUCCESS = "הטבלה הועתקה בהצלחה";
 
-function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIcon, showDate, showCopyButton = false, copyTitle = "", saveCell, cellSaving, resetKey, resetRowId }) {
+function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIcon, showDate, showCopyButton = false, copyTitle = "", saveCell, cellSaving, resetKey, resetRowId, onDelete, deletingId }) {
   const captureRef = useRef(null);
   const resetTimer = useRef(0);
   const [copyState, setCopyState] = useState("idle");
   const [copyError, setCopyError] = useState("");
   const columnCount =
-    SUMMARY_HEADERS.length + (showDate ? 1 : 0) + (showInvitedFrom || showOtherIcon ? 1 : 0);
+    SUMMARY_HEADERS.length + (showDate ? 1 : 0) + (showInvitedFrom || showOtherIcon ? 1 : 0) + 1;
   const canCopy = showCopyButton && !isLoading && rows.length > 0;
 
   useEffect(() => () => window.clearTimeout(resetTimer.current), []);
@@ -414,6 +446,7 @@ function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIc
             ))}
             {showInvitedFrom ? <th className={headerClass}>הוזמן מ</th> : null}
             {showOtherIcon ? <th className="w-8 p-0" data-screenshot-hide /> : null}
+            <th className="w-8 p-0" data-screenshot-hide />
           </tr>
         </thead>
         <tbody>
@@ -439,6 +472,8 @@ function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIc
                 showInvitedFrom={showInvitedFrom}
                 showOtherIcon={showOtherIcon}
                 showDate={showDate}
+                onDelete={onDelete}
+                deleting={deletingId === row.id}
               />
             ))
           )}
@@ -463,6 +498,29 @@ function emptyAddForm(date) {
     notes: "",
     invitedFrom: DEFAULT_INVITED_FROM,
   };
+}
+
+function DeleteRideControl({ deleting, onDelete }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label="מחיקת הסעה"
+          disabled={deleting}
+          onClick={onDelete}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+        >
+          {deleting ? (
+            <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+          ) : (
+            <Trash2 size={14} aria-hidden="true" />
+          )}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>מחיקת הסעה</TooltipContent>
+    </Tooltip>
+  );
 }
 
 function OtherInviterControl({ row, saving, onSave }) {
@@ -553,6 +611,7 @@ export default function TransportationSummary() {
   const [resetKey, setResetKey] = useState(0);
   const [resetRowId, setResetRowId] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [deletingId, setDeletingId] = useState("");
 
   const monthRange = monthDateRange(year, month);
   const rangeStart = mode === "month" ? monthRange.startDate : periodStart;
@@ -583,6 +642,7 @@ export default function TransportationSummary() {
   const { data: vehicles = [] } = useVehicles();
   const createSummary = useCreateTransportationSummary();
   const updateSummary = useUpdateTransportationSummary();
+  const deleteSummary = useDeleteTransportationSummary();
 
   const transportationVehicles = useMemo(
     () => vehicles.filter((vehicle) => vehicle.is_transportation === true),
@@ -625,6 +685,22 @@ export default function TransportationSummary() {
   };
 
   const cellSaving = (row, field) => savingCell === `${row.id}:${field}`;
+
+  const handleDelete = async (row) => {
+    if (!(await confirmAlert(deleteConfirmMessage(row)))) return;
+    setDeletingId(row.id);
+    setError("");
+    try {
+      await deleteSummary.mutateAsync({
+        id: row.id,
+        queryKey: listQueryKey,
+      });
+    } catch (err) {
+      setError(err.message || "המחיקה נכשלה");
+    } finally {
+      setDeletingId((current) => (current === row.id ? "" : current));
+    }
+  };
 
   const openAdd = () => {
     setAddForm(emptyAddForm(defaultFormDate(mode, date, rangeStart, rangeEnd)));
@@ -908,6 +984,8 @@ export default function TransportationSummary() {
             cellSaving={cellSaving}
             resetKey={resetKey}
             resetRowId={resetRowId}
+            onDelete={handleDelete}
+            deletingId={deletingId}
           />
           {otherRows.length > 0 ? (
             <div className="space-y-2">
@@ -920,6 +998,8 @@ export default function TransportationSummary() {
                 cellSaving={cellSaving}
                 resetKey={resetKey}
                 resetRowId={resetRowId}
+                onDelete={handleDelete}
+                deletingId={deletingId}
               />
             </div>
           ) : null}
