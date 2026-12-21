@@ -809,31 +809,63 @@ function displayCell(value) {
   return value;
 }
 
+function rowsByUnit(rows) {
+  const blocks = new Map();
+  for (const row of rows) {
+    const unit = row.unitName || "";
+    if (!blocks.has(unit)) blocks.set(unit, []);
+    blocks.get(unit).push(row);
+  }
+  return blocks;
+}
+
+function sumUnits(rows) {
+  return round2(rows.reduce((sum, row) => sum + (Number(row.totalUnits) || 0), 0));
+}
+
 function monthlySheetRows(groups) {
   const rows = [];
   for (const group of groups) {
-    for (const row of group.rows) {
+    const blocks = rowsByUnit(group.rows);
+    for (const [unit, blockRows] of blocks) {
+      for (const row of blockRows) {
+        rows.push({
+          משק: group.farmName,
+          "ח.פ": group.companyId || "",
+          תאריך: formatReportDate(row.date),
+          "מקום עבודה": row.workplaceName,
+          תעריף: displayCell(row.rate),
+          יחידה: unit,
+          "סה״כ יחידות": displayCell(row.totalUnits),
+          מחיר: row.totalPrice,
+        });
+      }
       rows.push({
-        משק: group.farmName,
-        "ח.פ": group.companyId || "",
-        תאריך: formatReportDate(row.date),
-        "מקום עבודה": row.workplaceName,
-        תעריף: displayCell(row.rate),
-        יחידה: row.unitName || "",
-        "סה״כ יחידות": displayCell(row.totalUnits),
-        מחיר: row.totalPrice,
+        משק: "",
+        "ח.פ": "",
+        תאריך: "",
+        "מקום עבודה": 'סה"כ',
+        תעריף: "",
+        יחידה: unit,
+        "סה״כ יחידות": sumUnits(blockRows),
+        מחיר:
+          blocks.size === 1
+            ? group.totals.totalPrice
+            : round2(blockRows.reduce((sum, row) => sum + (Number(row.totalPrice) || 0), 0)),
       });
     }
-    rows.push({
-      משק: "",
-      "ח.פ": "",
-      תאריך: "",
-      "מקום עבודה": 'סה"כ',
-      תעריף: "",
-      יחידה: "",
-      "סה״כ יחידות": "",
-      מחיר: group.totals.totalPrice,
-    });
+    if (blocks.size > 1) {
+      rows.push({
+        משק: "",
+        "ח.פ": "",
+        תאריך: "",
+        "מקום עבודה": 'סה"כ משק',
+        תעריף: "",
+        יחידה: "",
+        "סה״כ יחידות": "",
+        מחיר: group.totals.totalPrice,
+      });
+    }
     rows.push({});
   }
   return rows;
