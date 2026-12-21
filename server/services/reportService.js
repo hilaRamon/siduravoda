@@ -1,4 +1,4 @@
-import * as XLSX from "xlsx";
+import XLSX from "xlsx-js-style";
 import { getModel } from "../models/index.js";
 import Assignment from "../models/Assignment.js";
 import Farm from "../models/Farm.js";
@@ -812,22 +812,53 @@ function displayCell(value) {
 function rowsByUnit(rows) {
   const blocks = new Map();
   for (const row of rows) {
-    const unit = row.unitName || "";
-    if (!blocks.has(unit)) blocks.set(unit, []);
-    blocks.get(unit).push(row);
+    const unit = String(row.unitName || "").trim().replace(/\s+/g, " ");
+    const key = unit.replace(/\s/g, "");
+    if (!blocks.has(key)) blocks.set(key, { unit, rows: [] });
+    blocks.get(key).rows.push(row);
   }
-  return blocks;
+  return [...blocks.values()];
 }
 
 function sumUnits(rows) {
   return round2(rows.reduce((sum, row) => sum + (Number(row.totalUnits) || 0), 0));
 }
 
+const TOTAL_ROW = Symbol("totalRow");
+
+function totalRow(fields) {
+  return {
+    משק: "",
+    "ח.פ": "",
+    תאריך: "",
+    "מקום עבודה": "",
+    תעריף: "",
+    יחידה: "",
+    "סה״כ יחידות": "",
+    מחיר: "",
+    ...fields,
+    [TOTAL_ROW]: true,
+  };
+}
+
+function sheetWithBoldTotals(rows) {
+  const sheet = XLSX.utils.json_to_sheet(rows);
+  const range = XLSX.utils.decode_range(sheet["!ref"]);
+  rows.forEach((row, index) => {
+    if (!row[TOTAL_ROW]) return;
+    for (let c = range.s.c; c <= range.e.c; c += 1) {
+      const cell = sheet[XLSX.utils.encode_cell({ r: index + 1, c })];
+      if (cell) cell.s = { font: { bold: true } };
+    }
+  });
+  return sheet;
+}
+
 function monthlySheetRows(groups) {
   const rows = [];
   for (const group of groups) {
     const blocks = rowsByUnit(group.rows);
-    for (const [unit, blockRows] of blocks) {
+    for (const { unit, rows: blockRows } of blocks) {
       for (const row of blockRows) {
         rows.push({
           משק: group.farmName,
@@ -840,31 +871,21 @@ function monthlySheetRows(groups) {
           מחיר: row.totalPrice,
         });
       }
-      rows.push({
-        משק: "",
-        "ח.פ": "",
-        תאריך: "",
+      rows.push(totalRow({
         "מקום עבודה": 'סה"כ',
-        תעריף: "",
         יחידה: unit,
         "סה״כ יחידות": sumUnits(blockRows),
         מחיר:
-          blocks.size === 1
+          blocks.length === 1
             ? group.totals.totalPrice
             : round2(blockRows.reduce((sum, row) => sum + (Number(row.totalPrice) || 0), 0)),
-      });
+      }));
     }
-    if (blocks.size > 1) {
-      rows.push({
-        משק: "",
-        "ח.פ": "",
-        תאריך: "",
+    if (blocks.length > 1) {
+      rows.push(totalRow({
         "מקום עבודה": 'סה"כ משק',
-        תעריף: "",
-        יחידה: "",
-        "סה״כ יחידות": "",
         מחיר: group.totals.totalPrice,
-      });
+      }));
     }
     rows.push({});
   }
@@ -873,22 +894,16 @@ function monthlySheetRows(groups) {
 
 export function buildMonthlyWorkWorkbook({ chargedGroups = [], skipGroups = [], chargeTotal = 0 }) {
   const chargedRows = monthlySheetRows(chargedGroups);
-  chargedRows.push({
-    משק: "",
-    "ח.פ": "",
-    תאריך: "",
+  chargedRows.push(totalRow({
     "מקום עבודה": 'סה"כ חיוב',
-    תעריף: "",
-    יחידה: "",
-    "סה״כ יחידות": "",
     מחיר: chargeTotal,
-  });
+  }));
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(chargedRows), "דוח חודשי");
+  XLSX.utils.book_append_sheet(workbook, sheetWithBoldTotals(chargedRows), "דוח חודשי");
   if (skipGroups.length > 0) {
     XLSX.utils.book_append_sheet(
       workbook,
-      XLSX.utils.json_to_sheet(monthlySheetRows(skipGroups)),
+      sheetWithBoldTotals(monthlySheetRows(skipGroups)),
       "מחוץ לחיוב",
     );
   }
