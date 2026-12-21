@@ -812,11 +812,12 @@ function displayCell(value) {
 function rowsByUnit(rows) {
   const blocks = new Map();
   for (const row of rows) {
-    const unit = row.unitName || "";
-    if (!blocks.has(unit)) blocks.set(unit, []);
-    blocks.get(unit).push(row);
+    const unit = String(row.unitName || "").trim().replace(/\s+/g, " ");
+    const key = unit.replace(/\s/g, "");
+    if (!blocks.has(key)) blocks.set(key, { unit, rows: [] });
+    blocks.get(key).rows.push(row);
   }
-  return blocks;
+  return [...blocks.values()];
 }
 
 function sumUnits(rows) {
@@ -827,7 +828,7 @@ function monthlySheetRows(groups) {
   const rows = [];
   for (const group of groups) {
     const blocks = rowsByUnit(group.rows);
-    for (const [unit, blockRows] of blocks) {
+    for (const { unit, rows: blockRows } of blocks) {
       for (const row of blockRows) {
         rows.push({
           משק: group.farmName,
@@ -849,12 +850,12 @@ function monthlySheetRows(groups) {
         יחידה: unit,
         "סה״כ יחידות": sumUnits(blockRows),
         מחיר:
-          blocks.size === 1
+          blocks.length === 1
             ? group.totals.totalPrice
             : round2(blockRows.reduce((sum, row) => sum + (Number(row.totalPrice) || 0), 0)),
       });
     }
-    if (blocks.size > 1) {
+    if (blocks.length > 1) {
       rows.push({
         משק: "",
         "ח.פ": "",
