@@ -15,6 +15,8 @@ import { farmApi } from '@/api/farmApi';
 import { workplaceApi } from '@/api/workplaceApi';
 import { workplaceLogisticsApi } from '@/api/workplaceLogisticsApi';
 import { transportationSummaryApi } from '@/api/transportationSummaryApi';
+import { transportationRequestApi } from '@/api/transportationRequestApi';
+import { mapRequestExportRow } from '@/lib/transportationRequestExport';
 
 function mapLogisticsExportRow(row) {
   return {
@@ -59,7 +61,7 @@ function workbookToBuffer(wb) {
 }
 
 async function buildAllWorkbooks() {
-  const [students, workplaces, farms, vehicles, assignments, logistics, summaries, settingsList] = await Promise.all([
+  const [students, workplaces, farms, vehicles, assignments, logistics, summaries, requests, settingsList] = await Promise.all([
     studentApi.list({ sort: 'full_name', limit: 1000 }),
     workplaceApi.list({ sort: 'name', limit: 1000 }),
     farmApi.list({ sort: 'name', limit: 1000 }),
@@ -67,6 +69,7 @@ async function buildAllWorkbooks() {
     assignmentApi.list({ sort: 'date', limit: 10000 }),
     workplaceLogisticsApi.list(),
     transportationSummaryApi.list(),
+    transportationRequestApi.list({ all: true }).then((result) => result.items),
     base44.entities.AppSettings.list(),
   ]);
   const appSettings = normalizeAppSettings(settingsList[0]);
@@ -114,6 +117,10 @@ async function buildAllWorkbooks() {
   const wbSummaries = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wbSummaries, wsSummaries, 'סיכום הסעות');
 
+  const wsRequests = XLSX.utils.json_to_sheet((requests || []).map(mapRequestExportRow));
+  const wbRequests = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wbRequests, wsRequests, 'בקשות הסעה');
+
   return [
     { name: `גיבוי_תלמידים_${today}.xlsx`, wb: wbStudents },
     { name: `גיבוי_מקומות_עבודה_${today}.xlsx`, wb: wbWorkplaces },
@@ -121,6 +128,7 @@ async function buildAllWorkbooks() {
     { name: `גיבוי_שיבוצים_${today}.xlsx`, wb: wbAssignments },
     { name: `גיבוי_לוגיסטיקה_${today}.xlsx`, wb: wbLogistics },
     { name: `גיבוי_סיכום_הסעות_${today}.xlsx`, wb: wbSummaries },
+    { name: `גיבוי_בקשות_הסעה_${today}.xlsx`, wb: wbRequests },
   ];
 }
 
