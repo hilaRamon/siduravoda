@@ -78,7 +78,7 @@ export function useUpdateTransportationSummary() {
 export function useDeleteTransportationSummary() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id }) => transportationSummaryApi.remove(id),
+    mutationFn: ({ id, requestAction }) => transportationSummaryApi.remove(id, requestAction),
     onMutate: async ({ id, queryKey }) => {
       if (!queryKey) return {};
       await queryClient.cancelQueries({ queryKey });
@@ -95,8 +95,13 @@ export function useDeleteTransportationSummary() {
       }
     },
     onSettled: () =>
-      queryClient.invalidateQueries({
-        queryKey: transportationSummaryKeys.all,
-      }),
+      Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: transportationSummaryKeys.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["transportation-requests"],
+        }),
+      ]),
   });
 }

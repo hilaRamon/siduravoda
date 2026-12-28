@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { format } from "date-fns";
 import { domToBlob } from "modern-screenshot";
-import { Camera, Check, ChevronsUpDown, FileSpreadsheet, Loader2, Plus, Trash2, UserPlus } from "lucide-react";
+import { Camera, Check, Eye, FileSpreadsheet, Inbox, Loader2, Plus, Trash2, UserPlus } from "lucide-react";
 import { confirmAlert } from "@/components/AppAlert";
 import { DailyDateNav, MONTHS, MonthPicker, PeriodPicker, monthDateRange } from "@/components/datePickers";
 import {
@@ -25,7 +25,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Tooltip,
@@ -46,91 +45,32 @@ import {
 import { defaultExitTime, defaultReturnTime } from "@/lib/scheduleTimes";
 import { DEFAULT_INVITED_FROM, normalizeInvitedFrom } from "@/lib/invitedFrom";
 import { downloadTransportationSummaryWorkbook } from "@/lib/transportationSummaryExport";
+import { useQueryClient } from "@tanstack/react-query";
+import { transportationRequestApi } from "@/api/transportationRequestApi";
+import DeleteLinkedTransportationDialog from "@/components/reports/DeleteLinkedTransportationDialog";
+import {
+  transportationRequestKeys,
+  usePendingTransportationRequests,
+} from "@/queries/transportationRequestQueries";
+import {
+  DomainField,
+  RideTimeField,
+  VehicleField,
+  formTimeClass,
+  formatSummaryDate,
+} from "@/components/reports/transportationFields";
+import TransportationRequestsDialog, {
+  RequestDetailsDialog,
+} from "@/components/reports/TransportationRequestsDialog";
 
 const cellClass =
   "w-full h-8 appearance-none rounded-md border border-transparent bg-transparent px-2 text-sm transition-colors hover:bg-muted/40 focus:border-border focus:bg-muted focus:outline-none hover:focus:border-border hover:focus:bg-muted data-[state=open]:border-border data-[state=open]:bg-muted hover:data-[state=open]:border-border hover:data-[state=open]:bg-muted";
 
-const formTimeClass =
-  "w-full h-9 border border-border rounded-lg px-3 py-2 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary/30";
-
-const DOMAIN_OPTIONS = ["עבודה", 'סופ"ש', "חברתי", "מחזורי"];
 const DATE_PARAM = /^\d{4}-\d{2}-\d{2}$/;
 
 function initialSummaryDate(searchParams) {
   const value = searchParams.get("date") || "";
   return DATE_PARAM.test(value) ? value : format(new Date(), "yyyy-MM-dd");
-}
-
-function DomainField({ value, onChange, className, disabled = false }) {
-  return (
-    <select
-      value={value || ""}
-      disabled={disabled}
-      onChange={(event) => onChange(event.target.value)}
-      className={className}
-    >
-      <option value="" />
-      {DOMAIN_OPTIONS.map((option) => (
-        <option key={option} value={option}>
-          {option}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-function rideTimeChoices(current) {
-  const choices = [];
-  for (let minutes = 0; minutes < 24 * 60; minutes += 5) {
-    const hour = String(Math.floor(minutes / 60)).padStart(2, "0");
-    const minute = String(minutes % 60).padStart(2, "0");
-    choices.push(`${hour}:${minute}`);
-  }
-  if (current && !choices.includes(current)) choices.push(current);
-  choices.sort();
-  return choices;
-}
-
-function RideTimeField({ value, otherValue, onChange, triggerClassName, disabled = false }) {
-  const choices = useMemo(() => rideTimeChoices(value || ""), [value]);
-  const missing = value == null || value === "";
-  const otherMissing = otherValue == null || otherValue === "";
-  return (
-    <SearchableSelect
-      disabled={disabled}
-      items={choices}
-      value={missing ? null : value}
-      onValueChange={(next) => onChange(next ?? null)}
-      getValue={(item) => item}
-      getLabel={(item) => item}
-      getSearchText={(item) => item}
-      extraItem={
-        otherMissing
-          ? undefined
-          : { value: null, label: "ללא", className: "text-sm text-foreground" }
-      }
-      placeholder="בחר שעה"
-      searchPlaceholder="חיפוש שעה..."
-      emptyText="אין שעה"
-      dir="ltr"
-      contentClassName="min-w-32"
-      trigger={({ selectedLabel, placeholder }) => (
-        <button
-          type="button"
-          dir="ltr"
-          className={`group flex items-center justify-between gap-1 ${triggerClassName}`}
-        >
-          <span className={`truncate ${selectedLabel ? "" : "text-muted-foreground"}`}>
-            {selectedLabel || placeholder}
-          </span>
-          <ChevronsUpDown
-            size={14}
-            className="shrink-0 opacity-0 group-hover:opacity-50 group-focus:opacity-50 group-data-[state=open]:opacity-50"
-          />
-        </button>
-      )}
-    />
-  );
 }
 
 function EditableCell({ saving, children }) {
@@ -148,13 +88,6 @@ function EditableCell({ saving, children }) {
 
 const headerClass = "px-3 py-3 text-right font-semibold text-muted-foreground text-xs";
 const SUMMARY_HEADERS = ["סוג רכב", "התייצבות", "יעד", "שעת יציאה", "שעת חזרה", "תחום", "הערות"];
-
-function formatSummaryDate(value) {
-  if (!value) return "";
-  const [year, month, day] = String(value).split("-");
-  if (!year || !month || !day) return value;
-  return `${day}/${month}/${year}`;
-}
 
 function deleteConfirmMessage(row) {
   const timeLabel = (value) => (value ? value : "ללא");
@@ -204,8 +137,10 @@ function SummaryRideRow({
   cellSaving,
   showInvitedFrom,
   showOtherIcon,
+  showRequestIcon,
   showDate,
   onDelete,
+  onViewRequest,
   deleting,
 }) {
   return (
@@ -318,6 +253,13 @@ function SummaryRideRow({
           </EditableCell>
         </td>
       ) : null}
+      {showRequestIcon ? (
+        <td className="w-8 px-1 py-2 text-center" data-screenshot-hide>
+          {row.request_id ? (
+            <ViewRequestControl onView={() => onViewRequest(row.request_id)} />
+          ) : null}
+        </td>
+      ) : null}
       {showOtherIcon ? (
         <td className="w-8 px-1 py-2 text-center" data-screenshot-hide>
           <OtherInviterControl
@@ -354,13 +296,18 @@ function tableImageBlob(element) {
 
 const COPY_SUCCESS = "הטבלה הועתקה בהצלחה";
 
-function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIcon, showDate, showCopyButton = false, copyTitle = "", saveCell, cellSaving, resetKey, resetRowId, onDelete, deletingId }) {
+function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIcon, showDate, showCopyButton = false, copyTitle = "", saveCell, cellSaving, resetKey, resetRowId, onDelete, onViewRequest, deletingId }) {
   const captureRef = useRef(null);
   const resetTimer = useRef(0);
   const [copyState, setCopyState] = useState("idle");
   const [copyError, setCopyError] = useState("");
+  const showRequestIcon = rows.some((row) => row.request_id);
   const columnCount =
-    SUMMARY_HEADERS.length + (showDate ? 1 : 0) + (showInvitedFrom || showOtherIcon ? 1 : 0) + 1;
+    SUMMARY_HEADERS.length +
+    (showDate ? 1 : 0) +
+    (showInvitedFrom || showOtherIcon ? 1 : 0) +
+    (showRequestIcon ? 1 : 0) +
+    1;
   const canCopy = showCopyButton && !isLoading && rows.length > 0;
 
   useEffect(() => () => window.clearTimeout(resetTimer.current), []);
@@ -445,6 +392,7 @@ function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIc
               <th key={label} className={headerClass}>{label}</th>
             ))}
             {showInvitedFrom ? <th className={headerClass}>הוזמן מ</th> : null}
+            {showRequestIcon ? <th className="w-8 p-0" data-screenshot-hide /> : null}
             {showOtherIcon ? <th className="w-8 p-0" data-screenshot-hide /> : null}
             <th className="w-8 p-0" data-screenshot-hide />
           </tr>
@@ -471,8 +419,10 @@ function SummaryTable({ rows, isLoading, emptyText, showInvitedFrom, showOtherIc
                 cellSaving={cellSaving}
                 showInvitedFrom={showInvitedFrom}
                 showOtherIcon={showOtherIcon}
+                showRequestIcon={showRequestIcon}
                 showDate={showDate}
                 onDelete={onDelete}
+                onViewRequest={onViewRequest}
                 deleting={deletingId === row.id}
               />
             ))
@@ -519,6 +469,24 @@ function DeleteRideControl({ deleting, onDelete }) {
         </button>
       </TooltipTrigger>
       <TooltipContent>מחיקת הסעה</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function ViewRequestControl({ onView }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label="צפייה בבקשה"
+          onClick={onView}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <Eye size={14} aria-hidden="true" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>צפייה בבקשה</TooltipContent>
     </Tooltip>
   );
 }
@@ -612,6 +580,11 @@ export default function TransportationSummary() {
   const [resetRowId, setResetRowId] = useState("");
   const [exporting, setExporting] = useState(false);
   const [deletingId, setDeletingId] = useState("");
+  const [linkedDeletion, setLinkedDeletion] = useState(null);
+  const queryClient = useQueryClient();
+  const [requestsOpen, setRequestsOpen] = useState(false);
+  const [viewRequestId, setViewRequestId] = useState("");
+  const { data: pendingRequests = [] } = usePendingTransportationRequests();
 
   const monthRange = monthDateRange(year, month);
   const rangeStart = mode === "month" ? monthRange.startDate : periodStart;
@@ -686,17 +659,62 @@ export default function TransportationSummary() {
 
   const cellSaving = (row, field) => savingCell === `${row.id}:${field}`;
 
+  const refreshDeletion = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: transportationSummaryKeys.all }),
+      queryClient.invalidateQueries({ queryKey: transportationRequestKeys.all }),
+    ]);
+
   const handleDelete = async (row) => {
-    if (!(await confirmAlert(deleteConfirmMessage(row)))) return;
+    let requestAction;
+    if (row.request_id) {
+      setError("");
+      setDeletingId(row.id);
+      try {
+        let linked = null;
+        try {
+          linked = await transportationRequestApi.get(row.request_id);
+        } catch (err) {
+          if (err.status !== 404) throw err;
+        }
+        if (linked) {
+          if (!linked.transportations.some((item) => item.id === row.id)) {
+            await refreshDeletion();
+            setError("ההסעות של הבקשה השתנו. יש לנסות למחוק שוב.");
+            return;
+          }
+          requestAction = await new Promise((resolve) => {
+            setLinkedDeletion({
+              count: linked.transportations.length,
+              message: deleteConfirmMessage(row),
+              resolve,
+            });
+          });
+          if (!requestAction) return;
+        } else if (!(await confirmAlert(deleteConfirmMessage(row)))) {
+          return;
+        }
+      } catch (err) {
+        setError(err.message || "המחיקה נכשלה");
+        return;
+      } finally {
+        setDeletingId((current) => (current === row.id ? "" : current));
+      }
+    } else if (!(await confirmAlert(deleteConfirmMessage(row)))) {
+      return;
+    }
+
     setDeletingId(row.id);
     setError("");
     try {
       await deleteSummary.mutateAsync({
         id: row.id,
         queryKey: listQueryKey,
+        requestAction,
       });
     } catch (err) {
       setError(err.message || "המחיקה נכשלה");
+      if (row.request_id) await refreshDeletion();
     } finally {
       setDeletingId((current) => (current === row.id ? "" : current));
     }
@@ -827,12 +845,40 @@ export default function TransportationSummary() {
               הורד Excel
             </Button>
           ) : null}
+          <Button variant="outline" onClick={() => setRequestsOpen(true)}>
+            <Inbox size={16} className="ml-2" />
+            בקשות הסעה
+            {pendingRequests.length > 0 ? (
+              <span className="mr-2 rounded-full bg-destructive px-2 py-0.5 text-xs font-semibold text-destructive-foreground">
+                {pendingRequests.length} חדשות
+              </span>
+            ) : null}
+          </Button>
           <Button onClick={openAdd}>
             <Plus size={16} className="ml-2" />
             הוסף הסעה
           </Button>
         </div>
       </div>
+
+      <TransportationRequestsDialog
+        open={requestsOpen}
+        onOpenChange={setRequestsOpen}
+        pendingRequests={pendingRequests}
+        vehicles={transportationVehicles}
+      />
+      <RequestDetailsDialog
+        requestId={viewRequestId}
+        onClose={() => setViewRequestId("")}
+      />
+
+      <DeleteLinkedTransportationDialog
+        deletion={linkedDeletion}
+        onChoose={(action) => {
+          linkedDeletion?.resolve(action);
+          setLinkedDeletion(null);
+        }}
+      />
 
       {!addOpen && error ? <p className="text-sm text-destructive">{error}</p> : null}
 
@@ -859,18 +905,10 @@ export default function TransportationSummary() {
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground mb-1 block">סוג רכב</label>
-              <SearchableSelect
-                items={transportationVehicles}
+              <VehicleField
+                vehicles={transportationVehicles}
                 value={addForm.vehicleId}
-                onValueChange={(id) =>
-                  setAddForm((form) => ({ ...form, vehicleId: id || "" }))
-                }
-                getValue={(vehicle) => vehicle.id}
-                getSearchText={(vehicle) => vehicle.name || ""}
-                getLabel={(vehicle) => vehicle.name || ""}
-                placeholder="בחר רכב הסעה"
-                searchPlaceholder="חיפוש רכב..."
-                emptyText="אין רכבי הסעה"
+                onChange={(vehicleId) => setAddForm((form) => ({ ...form, vehicleId }))}
               />
             </div>
             <div>
@@ -985,6 +1023,7 @@ export default function TransportationSummary() {
             resetKey={resetKey}
             resetRowId={resetRowId}
             onDelete={handleDelete}
+            onViewRequest={setViewRequestId}
             deletingId={deletingId}
           />
           {otherRows.length > 0 ? (
@@ -999,6 +1038,7 @@ export default function TransportationSummary() {
                 resetKey={resetKey}
                 resetRowId={resetRowId}
                 onDelete={handleDelete}
+                onViewRequest={setViewRequestId}
                 deletingId={deletingId}
               />
             </div>

@@ -13,7 +13,7 @@ export function transportationUseCount({
     }
   }
   for (const row of summaryRows) {
-    if (row.source === "manual" && row.vehicle_id === vehicleId) count += 1;
+    if ((row.source === "manual" || row.source === "request") && row.vehicle_id === vehicleId) count += 1;
   }
   return count;
 }
