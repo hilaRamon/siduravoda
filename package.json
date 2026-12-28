@@ -9,6 +9,7 @@
     "server:once": "node server/index.js",
     "seed:admin": "node server/scripts/seed-admin.js",
     "seed:dev": "node server/scripts/seed-dev.js",
+    "seed:transportation-requests": "node server/scripts/seed-transportation-requests.js",
     "seed:second-assignments": "node server/scripts/seed-second-assignments.js",
     "migrate:user-roles": "node server/scripts/migrate-user-roles.js",
     "migrate:farms": "node server/scripts/migrate-farms.js",
