@@ -48,6 +48,21 @@ export function isTransportationVehicle(vehicle) {
   return vehicle?.is_transportation === true;
 }
 
+export const MINIBUS_PATTERN = /מיניבוס|minibus/i;
+export const MIDIBUS_PATTERN = /מידיבוס|midibus|medibus/i;
+const VEHICLE_TYPE_PATTERNS = { minibus: MINIBUS_PATTERN, midibus: MIDIBUS_PATTERN };
+export const VEHICLE_TYPES = Object.keys(VEHICLE_TYPE_PATTERNS);
+
+export function findVehicleByType(vehicles, type) {
+  const pattern = VEHICLE_TYPE_PATTERNS[type];
+  if (!pattern) return null;
+  const matches = (vehicles || []).filter(
+    (vehicle) => isTransportationVehicle(vehicle) && pattern.test(vehicle.name || ""),
+  );
+  matches.sort((a, b) => (a.name || "").localeCompare(b.name || "", "he"));
+  return matches[0] || null;
+}
+
 export function logisticsDepartureTime(exitTime, date) {
   const value = typeof exitTime === "string" ? exitTime.trim() : "";
   return value || defaultExitTime(date);
@@ -182,7 +197,7 @@ export function isSummaryRowVisible({
   slotVehicleId,
 }) {
   if (!isTransportation) return false;
-  if (source === "manual") return true;
+  if (source === "manual" || source === "request") return true;
   if (logisticsId) return Boolean(slotVehicleId) && slotVehicleId === vehicleId;
   return Boolean(assigned);
 }

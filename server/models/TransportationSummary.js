@@ -16,7 +16,7 @@ const transportationSummarySchema = new mongoose.Schema(
     source: {
       type: String,
       required: true,
-      enum: ["logistics", "manual"],
+      enum: ["logistics", "manual", "request"],
     },
     assembly: { type: String, default: "טצ" },
     destination: { type: String, default: "" },
@@ -47,6 +47,7 @@ const transportationSummarySchema = new mongoose.Schema(
       type: String,
       enum: ["vehicle_id", "vehicle_id_2", "vehicle_id_3"],
     },
+    request_id: { type: String, trim: true, ref: "TransportationRequest", index: true },
   },
   baseSchemaOptions,
 );

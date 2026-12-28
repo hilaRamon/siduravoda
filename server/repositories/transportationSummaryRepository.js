@@ -32,6 +32,7 @@ function toJson(doc) {
     invited_from: raw.invited_from ?? "",
     logistics_id: raw.logistics_id || null,
     slot: raw.slot || null,
+    request_id: raw.request_id || null,
     created_date: raw.created_date,
     updated_date: raw.updated_date,
   };

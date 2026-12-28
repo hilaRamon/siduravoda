@@ -25,6 +25,8 @@ import vehiclesRouter from "./routes/vehicles.js";
 import farmsRouter from "./routes/farms.js";
 import workplacesRouter from "./routes/workplaces.js";
 import transportationSummariesRouter from "./routes/transportationSummaries.js";
+import transportationRequestsRouter from "./routes/transportationRequests.js";
+import externalRouter from "./routes/external.js";
 import { ensureAdminUser } from "./lib/bootstrap.js";
 import { migrateAssignmentWorkNumber } from "./lib/migrateAssignmentWorkNumber.js";
 import { migrateTransportationSummaryIndex } from "./lib/migrateTransportationSummaryIndex.js";
@@ -81,6 +83,8 @@ app.use("/api/vehicles", vehiclesRouter);
 app.use("/api/farms", farmsRouter);
 app.use("/api/workplaces", workplacesRouter);
 app.use("/api/transportation-summaries", transportationSummariesRouter);
+app.use("/api/transportation-requests", transportationRequestsRouter);
+app.use("/api/external", externalRouter);
 
 const distDir = path.resolve(process.cwd(), "dist");
 const hasFrontendBuild = fs.existsSync(path.join(distDir, "index.html"));
