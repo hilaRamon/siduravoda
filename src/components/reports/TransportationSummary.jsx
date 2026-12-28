@@ -829,6 +829,19 @@ export default function TransportationSummary() {
           ) : null}
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => setRequestsOpen(true)}
+            className="border-primary/25 bg-[hsl(231_70%_93%)] text-[hsl(231_60%_40%)] hover:bg-[hsl(231_70%_89%)] hover:text-[hsl(231_60%_35%)]"
+          >
+            <Inbox size={16} className="ml-2" />
+            בקשות הסעה
+            {pendingRequests.length > 0 ? (
+              <span className="mr-2 rounded-full bg-destructive px-2 py-0.5 text-xs font-semibold text-destructive-foreground">
+                {pendingRequests.length} חדשות
+              </span>
+            ) : null}
+          </Button>
           {hasRows ? (
             <Button
               onClick={handleExportXlsx}
@@ -845,15 +858,6 @@ export default function TransportationSummary() {
               הורד Excel
             </Button>
           ) : null}
-          <Button variant="outline" onClick={() => setRequestsOpen(true)}>
-            <Inbox size={16} className="ml-2" />
-            בקשות הסעה
-            {pendingRequests.length > 0 ? (
-              <span className="mr-2 rounded-full bg-destructive px-2 py-0.5 text-xs font-semibold text-destructive-foreground">
-                {pendingRequests.length} חדשות
-              </span>
-            ) : null}
-          </Button>
           <Button onClick={openAdd}>
             <Plus size={16} className="ml-2" />
             הוסף הסעה
