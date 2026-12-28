@@ -9,6 +9,7 @@ import Vehicle from "../models/Vehicle.js";
 import Workplace from "../models/Workplace.js";
 import WorkplaceLogistics from "../models/WorkplaceLogistics.js";
 import TransportationSummary from "../models/TransportationSummary.js";
+import TransportationRequest from "../models/TransportationRequest.js";
 import { sendVerificationToRecipients, sendWeeklyBackupToRecipients } from "../lib/email.js";
 import {
   mapAssignmentExportRow,
@@ -16,8 +17,10 @@ import {
 } from "../lib/pricing.js";
 import * as studentRepository from "../repositories/studentRepository.js";
 import { markWorkbookRtl } from "../lib/excel.js";
+import { mapRequestExportRow } from "../../src/lib/transportationRequestExport.js";
 
 const BACKUP_DIR = path.resolve(process.cwd(), "uploads", "backups");
+const SUMMARY_SOURCE_LABELS = { manual: "ידני", logistics: "לוגיסטיקה", request: "בקשה" };
 const ISRAEL_TZ = "Asia/Jerusalem";
 
 function todayInIsrael() {
@@ -36,7 +39,7 @@ function workbookToBuffer(wb) {
 async function loadBackupData() {
   const AppSettings = getModel("AppSettings");
 
-  const [students, workplaceDocs, farmDocs, vehicles, assignments, logistics, summaries, settingsDoc] = await Promise.all([
+  const [students, workplaceDocs, farmDocs, vehicles, assignments, logistics, summaries, requests, settingsDoc] = await Promise.all([
     studentRepository.find({}, { sort: { full_name: 1 }, limit: 1000 }),
     Workplace.find().sort({ name: 1 }).limit(1000).lean(),
     Farm.find().sort({ name: 1 }).limit(1000).lean(),
@@ -44,6 +47,7 @@ async function loadBackupData() {
     Assignment.find().sort({ date: 1 }).lean(),
     WorkplaceLogistics.find().sort({ date: 1 }).lean(),
     TransportationSummary.find().sort({ date: 1, departure_time: 1 }).limit(20000).lean(),
+    TransportationRequest.find().sort({ created_date: 1 }).limit(20000).lean(),
     AppSettings.findOne().sort({ updated_date: -1, created_date: -1 }).lean(),
   ]);
 
@@ -69,6 +73,7 @@ async function loadBackupData() {
     assignments,
     logistics,
     summaries,
+    requests,
     appSettings: normalizeAppSettings(settingsDoc),
   };
 }
@@ -78,7 +83,7 @@ function mapAssignmentRows(assignments, appSettings) {
 }
 
 function buildWorkbookFiles(data, exportDateStr) {
-  const { students, workplaces, vehicles, assignments, logistics, summaries, appSettings } = data;
+  const { students, workplaces, vehicles, assignments, logistics, summaries, requests, appSettings } = data;
 
   const wsStudents = XLSX.utils.json_to_sheet(
     students.map((s) => ({
@@ -158,11 +163,15 @@ function buildWorkbookFiles(data, exportDateStr) {
       תחום: row.domain || "",
       הערות: row.notes || "",
       "הוזמן מ": row.invited_from || "",
-      מקור: row.source === "manual" ? "ידני" : "לוגיסטיקה",
+      מקור: SUMMARY_SOURCE_LABELS[row.source] || "לוגיסטיקה",
     })),
   );
   const wbSummaries = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wbSummaries, wsSummaries, "סיכום הסעות");
+
+  const wsRequests = XLSX.utils.json_to_sheet((requests || []).map(mapRequestExportRow));
+  const wbRequests = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wbRequests, wsRequests, "בקשות הסעה");
 
   return [
     { name: `גיבוי_תלמידים_${exportDateStr}.xlsx`, buffer: workbookToBuffer(wbStudents) },
@@ -171,6 +180,7 @@ function buildWorkbookFiles(data, exportDateStr) {
     { name: `גיבוי_שיבוצים_${exportDateStr}.xlsx`, buffer: workbookToBuffer(wbAssignments) },
     { name: `גיבוי_לוגיסטיקה_${exportDateStr}.xlsx`, buffer: workbookToBuffer(wbLogistics) },
     { name: `גיבוי_סיכום_הסעות_${exportDateStr}.xlsx`, buffer: workbookToBuffer(wbSummaries) },
+    { name: `גיבוי_בקשות_הסעה_${exportDateStr}.xlsx`, buffer: workbookToBuffer(wbRequests) },
   ];
 }
 

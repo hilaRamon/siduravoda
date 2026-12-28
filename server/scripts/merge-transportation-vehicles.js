@@ -13,13 +13,15 @@ import { migrateTransportationSummaryIndex } from "../lib/migrateTransportationS
 import TransportationSummary from "../models/TransportationSummary.js";
 import Vehicle from "../models/Vehicle.js";
 import WorkplaceLogistics from "../models/WorkplaceLogistics.js";
-import { DEFAULT_DOMAIN } from "../lib/transportationSummary.js";
+import {
+  DEFAULT_DOMAIN,
+  MIDIBUS_PATTERN as MEDIBUS,
+  MINIBUS_PATTERN as MINIBUS,
+} from "../lib/transportationSummary.js";
 import { backfillTransportationSummaries } from "../services/transportationSummaryService.js";
 
 dotenv.config();
 
-const MINIBUS = /מיניבוס|minibus/i;
-const MEDIBUS = /מידיבוס|midibus|medibus/i;
 const SLOTS = ["vehicle_id", "vehicle_id_2", "vehicle_id_3"];
 
 function idOf(vehicle) {

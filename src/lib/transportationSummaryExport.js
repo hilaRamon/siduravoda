@@ -4,6 +4,7 @@ import { normalizeInvitedFrom } from "./invitedFrom.js";
 
 const MAIN_COLUMNS = ["סוג רכב", "התייצבות", "יעד", "שעת יציאה", "שעת חזרה", "תחום", "הערות"];
 const OTHER_COLUMNS = [...MAIN_COLUMNS, "הוזמן מ"];
+const SOURCE_LABELS = { manual: "ידני", logistics: "לוגיסטיקה", request: "בקשה" };
 
 export function mapSummaryExportRow(row) {
   return {
@@ -16,7 +17,7 @@ export function mapSummaryExportRow(row) {
     תחום: row.domain || "",
     הערות: row.notes || "",
     "הוזמן מ": row.invited_from || "",
-    מקור: row.source === "manual" ? "ידני" : "לוגיסטיקה",
+    מקור: SOURCE_LABELS[row.source] || "לוגיסטיקה",
   };
 }
 

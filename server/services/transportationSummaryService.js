@@ -228,7 +228,8 @@ export async function backfillTransportationSummaries() {
   return totals;
 }
 
-export async function createManualTransportationSummary(body = {}) {
+/** Validate a manual ride and return the values to insert, without saving. */
+export async function prepareManualTransportation(body = {}) {
   assertDate(body.date);
   if (!body.vehicle_id) {
     throw new TransportationSummaryError(MESSAGES["vehicle-not-found"], 404);
@@ -255,7 +256,12 @@ export async function createManualTransportationSummary(body = {}) {
   if (plan.action === "reject") {
     throw new TransportationSummaryError(MESSAGES[plan.reason] || plan.reason);
   }
-  return transportationSummaryRepository.create(plan.values);
+  return plan.values;
+}
+
+export async function createManualTransportationSummary(body = {}) {
+  const values = await prepareManualTransportation(body);
+  return transportationSummaryRepository.create(values);
 }
 
 export async function updateTransportationSummary(id, body = {}) {

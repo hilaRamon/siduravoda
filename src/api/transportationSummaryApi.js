@@ -32,7 +32,10 @@ export const transportationSummaryApi = {
     });
   },
 
-  remove(id) {
-    return apiRequest(`${BASE}/${id}`, { method: "DELETE" });
+  remove(id, requestAction) {
+    return apiRequest(
+      `${BASE}/${id}${buildQuery({ request_action: requestAction })}`,
+      { method: "DELETE" },
+    );
   },
 };
